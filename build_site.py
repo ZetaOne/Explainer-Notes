@@ -34,7 +34,7 @@ def cover(n, long=False):
 
 def pamphlet(n):
     back = "".join(f"<p>{E(p)}</p>" for p in n["back"])
-    return (f'<div class="b3" style="{style(n["colors"])};--d:14px"><div class="f">{cover(n)}</div>'
+    return (f'<div class="b3" style="{style(n["colors"])}"><div class="f">{cover(n)}</div>'
             f'<div class="bk"><div class="bkc"><p><b>{E(n["paper"])}</b><br><i>{E(n["journal"])}</i></p>{back}'
             f'<img class="mk" src="art/{n["id"]}-icon.svg" alt=""></div></div>'
             f'<div class="sp"><div class="spn" style="{style(n["colors"])}"></div></div><div class="pg"></div><div class="tp"></div><div class="bt"></div></div>')
@@ -78,12 +78,30 @@ page = f"""<!doctype html>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap">
 <link rel="stylesheet" href="./style.css">
 <style>
-/* notes: thinner pamphlets, a lock badge, a list view */
-.b3 {{ --w: 300px; --h: 424px }}
-.cv .mo {{ top: 34%; height: 46%; width: calc(100% - 18cqw); object-fit: contain }}
+/* notes: slim saddle-stitched notebooks rather than thick books */
+.b3 {{ --w: 270px; --h: 390px; --d: 6px }}
+.b3 .pg {{ background: repeating-linear-gradient(90deg, #eee7d4 0 1px, #cfc6ae 1px 2px); box-shadow: none }}
+.b3 .tp, .b3 .bt {{ background: repeating-linear-gradient(0deg, #eee7d4 0 1px, #cfc6ae 1px 2px) }}
+.cv {{ border-radius: 1px 5px 5px 1px }}
+/* the fold and two staples on the front cover */
+.cv::before {{ content: ""; position: absolute; z-index: 2; left: 0; top: 0; bottom: 0; width: 4.5cqw; pointer-events: none;
+  background: linear-gradient(90deg, rgba(0,0,0,.45), rgba(0,0,0,.12) 55%, rgba(255,255,255,.08) 80%, transparent),
+    linear-gradient(180deg, transparent 22%, #c9c9c4 22%, #8e8e88 22.9%, transparent 22.9%, transparent 77.1%, #c9c9c4 77.1%, #8e8e88 78%, transparent 78%) no-repeat 1.6cqw 0 / 1.2cqw 100% }}
+.cv .t {{ left: 12cqw }}
+.cv .au {{ left: 12cqw }}
+.cv .mo {{ top: 34%; height: 46%; width: calc(100% - 20cqw); left: 11cqw; object-fit: contain }}
 .cv .pre {{ background: color-mix(in srgb, var(--tint) 55%, transparent) }}
 .cv .mk {{ border-radius: 22% }}
-.spn .mk {{ border-radius: 22% }}
+/* the shelf: thin booklets standing side by side */
+.shelf {{ min-height: 430px; gap: 3px }}
+.sb {{ --h: 370px; --w: 256px; --d: 22px }}
+.spn {{ background-image: linear-gradient(90deg, rgba(0,0,0,.4), rgba(255,255,255,.10) 45%, rgba(0,0,0,.35)),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px) }}
+.spn .st {{ font-size: 15px; top: 6%; max-height: 62% }}
+.spn .sa {{ font-size: 9.5px; bottom: 13% }}
+.spn .mk {{ left: 15%; width: 70%; bottom: 3% }}
+.sb.ghost {{ width: 18px }}
+@media (max-width: 600px) {{ .b3 {{ --w: 200px; --h: 289px; --d: 5px }} .sb {{ --h: 310px; --w: 210px; --d: 20px }} .shelf {{ min-height: 360px }} }}
 .lock {{ display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--rule); border-radius: 99px; padding: 6px 12px; margin-top: 12px }}
 section.list {{ padding: 30px var(--gut) 10px }}
 .list .head {{ display: flex; justify-content: space-between; border-bottom: 1px solid var(--rule); padding-bottom: 8px; margin-bottom: 8px }}
@@ -95,7 +113,6 @@ section.list {{ padding: 30px var(--gut) 10px }}
 .list li a:hover {{ text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px }}
 .list li i {{ display: block; margin-top: 4px; font-size: 15.5px; opacity: .8 }}
 .list li .sum {{ margin: 6px 0 0; max-width: 72ch; font-size: 16.5px; color: color-mix(in srgb, var(--ink) 55%, #e9e2d2) }}
-@media (max-width: 600px) {{ .b3 {{ --w: 210px; --h: 297px }} }}
 </style>
 </head>
 <body class="themed" data-page="home" data-cur="0" data-root="./" style="{style(first['colors'])}">
@@ -107,7 +124,7 @@ section.list {{ padding: 30px var(--gut) 10px }}
       <a href="https://zetaone.github.io/NLD-Computational-Neuroscience/" target="_blank" rel="noopener">Books &#8599;</a>
     </nav>
   </div>
-  <div class="sub mono"><span class="lbl">[ {len(NOTES)} notes ]</span><span class="lbl keys">[&larr; &rarr;] turn the pile &middot; drag a pamphlet to turn it</span></div>
+  <div class="sub mono"><span class="lbl">[ {len(NOTES)} notes ]</span><span class="lbl keys">[&larr; &rarr;] turn the pile &middot; drag a notebook to turn it</span></div>
 </header>
 <main>
 <div class="stage-wrap" style="padding-top:0"><div class="ticker" aria-label="Notes"><div class="track">{ticker}</div></div></div>
@@ -127,7 +144,7 @@ section.list {{ padding: 30px var(--gut) 10px }}
 <section class="cat" id="catalogue" aria-labelledby="h-cat">
   <div class="head mono"><span class="lbl" id="h-cat">[ The pile ]</span><span class="lbl">[ {len(NOTES)} notes ]</span></div>
   <div class="shelf">{shelf}</div>
-  <div class="shelf-cap mono"><span class="lbl"><span class="hov">Point at a spine to take the pamphlet out</span><span class="tch">Tap a spine to take it out; tap again to open</span></span><span class="lbl">More to come</span></div>
+  <div class="shelf-cap mono"><span class="lbl"><span class="hov">Point at a spine to take the notebook out</span><span class="tch">Tap a spine to take it out; tap again to open</span></span><span class="lbl">More to come</span></div>
 </section>
 
 <section class="list" aria-labelledby="h-list">
