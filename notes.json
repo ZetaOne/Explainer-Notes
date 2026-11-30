@@ -1,14 +1,14 @@
 [
  {
   "id": "bifurcation-olfactory",
-  "title": "Living on the Edge of Firing",
-  "short": "Bifurcation & Odor Timing",
+  "title": "Bifurcation and Temporal Coding in Olfactory Receptor Neurons",
+  "short": "Bifurcation in ORNs",
   "cite": "Choi et al. 2024",
   "paper": "Bifurcation enhances temporal information encoding in the olfactory periphery",
   "journal": "PRX Life 2, 043011",
   "doi": "https://doi.org/10.1103/PRXLife.2.043011",
   "read": "https://claude.ai/artifact/E2PsALmqs8qyxJAeJnV8PU",
-  "summary": "An olfactory receptor neuron poised at its firing threshold reports when odor fluctuations happen, adapts to their size for free, and is kept there by calcium feedback at any odor level.",
+  "summary": "Olfactory receptor neurons held near a saddle-node bifurcation encode the timing of odor fluctuations, normalise to their variance, and are kept there by calcium-mediated adaptation across odor levels.",
   "back": [
    "The paper's Na+K, Hopf and calcium-adapting models, re-implemented from Appendix A and re-simulated, with a check that finds the printed calcium gain inconsistent with the 30 Hz adapted rate.",
    "SNIC normal form, the variance collapse, mutual information above one bit, Weber-law adaptation, and a live phase-plane widget, with four deep dives."
@@ -22,14 +22,14 @@
  },
  {
   "id": "disorder-complex-odors",
-  "title": "Why a Good Nose Is a Disordered One",
-  "short": "Disordered Noses",
+  "title": "Disorder in the Neural Representation of Odors",
+  "short": "Disorder in Odor Coding",
   "cite": "Krishnamurthy et al. 2022",
   "paper": "Disorder and the neural representation of complex odors",
   "journal": "Frontiers in Computational Neuroscience 16:917786",
   "doi": "https://doi.org/10.3389/fncom.2022.917786",
   "read": "https://claude.ai/artifact/AHn1uMMc9WVCN86A6yWKSq",
-  "summary": "Broad, random receptor tuning compresses sparse odors into a few dozen numbers while keeping their distances; a random expansion into thousands of Kenyon cells then lets any small group learn arbitrary associations.",
+  "summary": "Broadly tuned, disordered receptors compress sparse odor mixtures into a few dozen responses while preserving their distances; a random expansion into Kenyon cells then supports linear classification of arbitrary associations.",
   "back": [
    "Re-analysed on the Hallem–Carlson Drosophila data: L1 decoding of mixtures, the distortion θ, divisive normalization, and Kenyon-cell classification with random versus structured wiring.",
    "Four deep dives: compressed sensing, the χ law for distortion, normalization, and Cover's counting theorem; widgets for sparse recovery and separability."
@@ -43,8 +43,8 @@
  },
  {
   "id": "demixing-odors",
-  "title": "How the Nose Could Demix Odors",
-  "short": "Demixing Odors",
+  "title": "Probabilistic Demixing of Odors",
+  "short": "Odor Demixing",
   "cite": "Grabska-Barwińska et al. 2017",
   "paper": "A probabilistic approach to demixing odors",
   "journal": "Nature Neuroscience 20, 98–106",
@@ -64,7 +64,7 @@
  },
  {
   "id": "oja-1982",
-  "title": "A Neuron That Finds the Principal Component",
+  "title": "Oja's Rule and Principal Component Analysis",
   "short": "Oja's Rule",
   "cite": "Oja 1982",
   "paper": "Simplified neuron model as a principal component analyzer",

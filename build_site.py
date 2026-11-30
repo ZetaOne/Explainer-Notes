@@ -26,6 +26,7 @@ def cover(n, long=False):
     words = n["title"].split()
     half = (len(words) + 1) // 2
     t1, t2 = " ".join(words[:half]), " ".join(words[half:])
+    long = long or len(n["title"]) > 34
     return (f'<div class="cv" style="{style(n["colors"])}"><div class="t{" long" if long else ""}"><span>{E(t1)}</span><span>{E(t2)}</span></div>'
             f'<span class="pre">&#128274; PRIVATE</span>'
             f'<img class="mo" src="art/{n["id"]}-cover.svg" alt="" draggable="false">'
@@ -91,6 +92,10 @@ page = f"""<!doctype html>
 .cv .au {{ left: 12cqw }}
 .cv .mo {{ top: 34%; height: 46%; width: calc(100% - 20cqw); left: 11cqw; object-fit: contain }}
 .cv .pre {{ background: color-mix(in srgb, var(--tint) 55%, transparent) }}
+.cv .t, .cv .t.long {{ right: 11cqw }}
+.cv .t.long {{ font-size: 6.6cqw; line-height: 1.05 }}
+.cv .pre {{ top: auto; bottom: 23cqw }}   /* the lock badge sits above the icon, clear of long titles */
+.cv .t.long span + span {{ font-size: 5.2cqw }}
 .cv .mk {{ border-radius: 22% }}
 /* the shelf: thin booklets standing side by side */
 .shelf {{ min-height: 430px; gap: 3px }}
