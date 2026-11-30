@@ -1,5 +1,48 @@
 [
- {"id": "demixing-odors",
+ {
+  "id": "bifurcation-olfactory",
+  "title": "Living on the Edge of Firing",
+  "short": "Bifurcation & Odor Timing",
+  "cite": "Choi et al. 2024",
+  "paper": "Bifurcation enhances temporal information encoding in the olfactory periphery",
+  "journal": "PRX Life 2, 043011",
+  "doi": "https://doi.org/10.1103/PRXLife.2.043011",
+  "read": "https://claude.ai/artifact/E2PsALmqs8qyxJAeJnV8PU",
+  "summary": "An olfactory receptor neuron poised at its firing threshold reports when odor fluctuations happen, adapts to their size for free, and is kept there by calcium feedback at any odor level.",
+  "back": [
+   "The paper's Na+K, Hopf and calcium-adapting models, re-implemented from Appendix A and re-simulated, with a check that finds the printed calcium gain inconsistent with the 30 Hz adapted rate.",
+   "SNIC normal form, the variance collapse, mutual information above one bit, Weber-law adaptation, and a live phase-plane widget, with four deep dives."
+  ],
+  "kind": "Explainer notes · re-simulated",
+  "colors": {
+   "cloth": "#1f2f45",
+   "ink": "#9ee6c9",
+   "tint": "#111a26"
+  }
+ },
+ {
+  "id": "disorder-complex-odors",
+  "title": "Why a Good Nose Is a Disordered One",
+  "short": "Disordered Noses",
+  "cite": "Krishnamurthy et al. 2022",
+  "paper": "Disorder and the neural representation of complex odors",
+  "journal": "Frontiers in Computational Neuroscience 16:917786",
+  "doi": "https://doi.org/10.3389/fncom.2022.917786",
+  "read": "https://claude.ai/artifact/AHn1uMMc9WVCN86A6yWKSq",
+  "summary": "Broad, random receptor tuning compresses sparse odors into a few dozen numbers while keeping their distances; a random expansion into thousands of Kenyon cells then lets any small group learn arbitrary associations.",
+  "back": [
+   "Re-analysed on the Hallem–Carlson Drosophila data: L1 decoding of mixtures, the distortion θ, divisive normalization, and Kenyon-cell classification with random versus structured wiring.",
+   "Four deep dives: compressed sensing, the χ law for distortion, normalization, and Cover's counting theorem; widgets for sparse recovery and separability."
+  ],
+  "kind": "Explainer notes · re-analysed",
+  "colors": {
+   "cloth": "#2a2f1a",
+   "ink": "#e8c46a",
+   "tint": "#15170e"
+  }
+ },
+ {
+  "id": "demixing-odors",
   "title": "How the Nose Could Demix Odors",
   "short": "Demixing Odors",
   "cite": "Grabska-Barwińska et al. 2017",
@@ -8,10 +51,19 @@
   "doi": "https://doi.org/10.1038/nn.4444",
   "read": "https://claude.ai/artifact/R3wQ5WxZLCxpukbwgm38fw",
   "summary": "Smelling a mixture as Bayesian inference: a bulb–cortex loop credits every receptor spike to the odors that best explain it, and mitral cells fall silent once the scene is understood.",
-  "back": ["The paper's network, re-implemented from its Methods and re-simulated: 160 receptor types, 640 odors, 480 granule cells.", "Step-by-step derivations, a scroll-driven sniff, the cell-by-cell traces, ROC curves against template matching, and a widget to demix a scene yourself."],
+  "back": [
+   "The paper's network, re-implemented from its Methods and re-simulated: 160 receptor types, 640 odors, 480 granule cells.",
+   "Step-by-step derivations, a scroll-driven sniff, the cell-by-cell traces, ROC curves against template matching, and a widget to demix a scene yourself."
+  ],
   "kind": "Explainer notes · re-simulated",
-  "colors": {"cloth": "#163638", "ink": "#f0b77c", "tint": "#0d1a1b"}},
- {"id": "oja-1982",
+  "colors": {
+   "cloth": "#163638",
+   "ink": "#f0b77c",
+   "tint": "#0d1a1b"
+  }
+ },
+ {
+  "id": "oja-1982",
   "title": "A Neuron That Finds the Principal Component",
   "short": "Oja's Rule",
   "cite": "Oja 1982",
@@ -20,7 +72,15 @@
   "doi": "https://doi.org/10.1007/BF00275687",
   "read": "https://claude.ai/artifact/XHk2XfFhDZuRX9VnxoLdPH",
   "summary": "Hebb's rule plus a response-dependent decay: the weights swing onto the input's long axis and settle at unit length.",
-  "back": ["Why plain Hebbian learning runs away, how normalising and keeping the first order gives Oja's rule, and why only the top eigenvector is stable.", "Step animations, a Hebb-versus-Oja scroll, a live phase-plane widget and a ManimGX clip of the flow on the sphere."],
+  "back": [
+   "Why plain Hebbian learning runs away, how normalising and keeping the first order gives Oja's rule, and why only the top eigenvector is stable.",
+   "Step animations, a Hebb-versus-Oja scroll, a live phase-plane widget and a ManimGX clip of the flow on the sphere."
+  ],
   "kind": "Explainer notes · demo",
-  "colors": {"cloth": "#3a2233", "ink": "#9fd8de", "tint": "#191117"}}
+  "colors": {
+   "cloth": "#3a2233",
+   "ink": "#9fd8de",
+   "tint": "#191117"
+  }
+ }
 ]
