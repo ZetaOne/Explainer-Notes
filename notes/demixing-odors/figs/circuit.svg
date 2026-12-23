@@ -1307,7 +1307,7 @@ Q 330.626442 45.958077 330.626442 50.008077
 L 330.626442 64.183077 
 Q 330.626442 68.233077 334.676442 68.233077 
 z
-" style="fill: #ffffff; opacity: 0.85"/>
+" style="fill: none; opacity: 0.85"/>
     </g>
     <!-- excite, via $w_{ij}$ -->
     <g style="fill: #1d232b" transform="translate(334.676442 60.133077) scale(0.135 -0.135)">
@@ -1421,7 +1421,7 @@ Q 335.364904 247.072692 335.364904 251.122692
 L 335.364904 275.692692 
 Q 335.364904 279.742692 339.414904 279.742692 
 z
-" style="fill: #ffffff; opacity: 0.85"/>
+" style="fill: none; opacity: 0.85"/>
     </g>
     <!-- feedback: prediction $\sum_j w_{ij}\bar c_j$ -->
     <g style="fill: #b0306a" transform="translate(339.414904 261.517692) scale(0.135 -0.135)">

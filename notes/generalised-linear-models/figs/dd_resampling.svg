@@ -1610,7 +1610,7 @@ L 307.668182 63.82432
 L 307.668182 29.17432 
 L 151.595526 29.17432 
 z
-" style="fill: #ffffff; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="patch_36">
      <path d="M 155.795526 41.24932 
@@ -2495,7 +2495,7 @@ L 627.25 63.82432
 L 627.25 29.17432 
 L 443.286719 29.17432 
 z
-" style="fill: #ffffff; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="patch_71">
      <path d="M 447.486719 41.24932 

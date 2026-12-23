@@ -25,8 +25,10 @@ D.cur=c;window.NOTES_DISPLAY=D})();</script>
 <header class="bar">
   <button class="round" id="tocbtn" type="button" aria-label="Contents" title="Contents">☰</button>
   <a class="round" id="libbtn" href="../../index.html" aria-label="All notes" title="All notes" style="display:inline-grid;place-items:center;text-decoration:none;color:inherit">⌂</a>
+  <a class="round" id="deckbtn" href="deck.html" aria-label="Slides" title="Slides for this note" style="display:inline-grid;place-items:center;text-decoration:none;color:inherit">▶</a>
   <a class="brand" href="#top">Model comparison of working-memory performance in Zhang et al. (2019)</a>
   <div class="right">
+    <button class="round" id="printbtn" type="button" onclick="window.print()" title="Print or save as PDF" aria-label="Print or save as PDF">⎙</button>
     <button class="round" id="hl-open" type="button" title="My highlights and notes" aria-label="My highlights and notes">✎<span class="hl-fab-n"></span></button>
     <details class="display">
       <summary class="round" title="Display: theme, text size, font" aria-label="Display settings">
@@ -44,16 +46,16 @@ D.cur=c;window.NOTES_DISPLAY=D})();</script>
 <div class="meta">Explainer notes · 2026-12-02</div><ul class="goals"><li>say what question panels g–j of Figure 3 answer and how they differ from the controls in panels a–f</li><li>rebuild the seven candidate linear models from the source data and reproduce the published coefficients</li><li>compare nested and non-nested models by AIC, BIC, F tests and the bootstrap, and say what each comparison can show</li><li>run the same kind of analysis on a new data set, step by step</li><li>judge the choice of a linear model for correct rates and the coding of its interaction term</li></ul></section>
 <h2 id="overview"><span class="num">1</span>What does the model comparison add?</h2>
 <p>Zhang et al. (2019) ask whether delay-period activity in the anterior piriform cortex (APC), the first cortical
-stage of smell, is needed to hold an odour in working memory. Mice perform a delayed non-match-to-sample (DNMS)
-task. A sample odour is followed by a delay and then a test odour, and the mouse licks when the two differ.
+stage of smell, is needed to hold an odor in working memory. Mice perform a delayed non-match-to-sample (DNMS)
+task. A sample odor is followed by a delay and then a test odor, and the mouse licks when the two differ.
 Optogenetic suppression of the APC during the delay impairs performance (their Figures 1–2). The background, the
 task and the silencing experiments are explained in the companion notes,
 <a href="../apc-working-memory/index.html">Working memory in an olfactory sensory cortex</a>. These notes are about one figure.</p>
 <p>Figure 3 of Zhang et al. (2019) answers two objections in two ways. Panels a–f are behavioural controls. The same
 suppression is applied when nothing has to be held in memory: before the sample in the DNMS task, before the test
-odour in a Go/No-go task, and around the test odour in a non-match task without a delay. Performance is not impaired
-in any of them, so the deficit is not one of odour perception. Panels g–j ask a quantitative question instead.
-Of all the task parameters that varied across the experiments (odours, match, delay, genotype, laser, timing of the
+odor in a Go/No-go task, and around the test odor in a non-match task without a delay. Performance is not impaired
+in any of them, so the deficit is not one of odor perception. Panels g–j ask a quantitative question instead.
+Of all the task parameters that varied across the experiments (odors, match, delay, genotype, laser, timing of the
 suppression), which are needed to explain the mean correct rate, and how large is the cost of delay-period
 suppression compared with the cost of the delay itself? Seven linear models built from different sets of parameters
 are compared (g) and ranked by AIC and <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>r</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">r^2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8141em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0278em;">r</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">2</span></span></span></span></span></span></span></span></span></span></span> (h). The winner, model #6, is compared with the data (i), and its
@@ -81,7 +83,7 @@ that share it:</p>
 </thead>
 <tbody>
 <tr>
-<td>sample odour, test odour</td>
+<td>sample odor, test odor</td>
 <td>S1 or S2</td>
 <td>0/1 (S2 = 1)</td>
 </tr>
@@ -133,7 +135,7 @@ contain. The winner, model #6, is</p>
 <p>The square bracket is a product of three 0/1 indicators and <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">d(t)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal">d</span><span class="mopen">(</span><span class="mord mathnormal">t</span><span class="mclose">)</span></span></span></span>. It is non-zero only for ChR2 mice, with the laser
 on, in delay-perturbation trials, and there it equals <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">d(t)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal">d</span><span class="mopen">(</span><span class="mord mathnormal">t</span><span class="mclose">)</span></span></span></span>. Its coefficient <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>b</mi><mn>3</mn></msub></mrow><annotation encoding="application/x-tex">b_3</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.8444em;vertical-align:-0.15em;"></span><span class="mord"><span class="mord mathnormal">b</span><span class="msupsub"><span class="vlist-t vlist-t2"><span class="vlist-r"><span class="vlist" style="height:0.3011em;"><span style="top:-2.55em;margin-left:0em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight">3</span></span></span></span><span class="vlist-s">​</span></span><span class="vlist-r"><span class="vlist" style="height:0.15em;"><span></span></span></span></span></span></span></span></span></span> is the extra loss of
 correct rate per unit of <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">d(t)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord mathnormal">d</span><span class="mopen">(</span><span class="mord mathnormal">t</span><span class="mclose">)</span></span></span></span> in that one condition. Zhang et al. (2019) describe the term as &quot;the delay duration
-(coupled with laser-on duration)&quot;. The other six models add or remove odour identity, the main effects of genotype,
+(coupled with laser-on duration)&quot;. The other six models add or remove odor identity, the main effects of genotype,
 laser and perturbation timing, and an alternative interaction in which the suppression falls in the baseline
 instead of the delay (model #7).</p>
 
@@ -4492,10 +4494,10 @@ chance would:</p>
 <tbody>
 <tr>
 <td>#1 → #2</td>
-<td>odours, match</td>
+<td>odors, match</td>
 <td>10.33</td>
 <td><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>7.38</mn><mo>×</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>6</mn></mrow></msup></mrow><annotation encoding="application/x-tex">7.38\times10^{-6}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.7278em;vertical-align:-0.0833em;"></span><span class="mord">7.38</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">×</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="katex-base"><span class="katex-strut" style="height:0.8141em;"></span><span class="mord">1</span><span class="mord"><span class="mord">0</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8141em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="katex-sizing reset-size6 size3 mtight"><span class="mord mtight"><span class="mord mtight">−</span><span class="mord mtight">6</span></span></span></span></span></span></span></span></span></span></span></span></td>
-<td>odour identity and match matter</td>
+<td>odor identity and match matter</td>
 </tr>
 <tr>
 <td>#2 → #3</td>
@@ -4538,7 +4540,7 @@ choice of #6 less dependent on the criterion.</p>
 by seven extra terms, but no candidate is model #6 without its perturbation term. In our re-fit that model, match plus
 delay alone, has AIC 511.9, so the perturbation term lowers AIC by 17.1. This single-term comparison is the most direct
 evidence in the source data that delay-period suppression costs performance. The companion notes show by simulation
-why it matters: with no true effect, models #6 and #7 can still beat model #3 because they omit the odour terms.</p>
+why it matters: with no true effect, models #6 and #7 can still beat model #3 because they omit the odor terms.</p>
 <p>Over 500 bootstrap resamples of the 88 combinations (Efron, 1979), model #6 has the lowest AIC of all seven in 0.668
 of them, and model #5 in 0.226. In a separate run of 1000 resamples, the paired difference AIC(#5) − AIC(#6) averages
 2.1, with a 95 % interval from −10.3 to 9.8, and model #6 beats #5 in 0.7 of resamples. Zhang et al. (2019) report the
@@ -4837,6 +4839,7 @@ between mice is counted.</p>
 <li>Zhang, X., Yan, W., Wang, W., Fan, H., Hou, R., Chen, Y., Chen, Z., Ge, C., Duan, S., Compte, A., Li, C. T. (2019). Active information maintenance in working memory by a sensory cortex. <em>eLife</em> 8, e43191. <a href="https://doi.org/10.7554/eLife.43191">https://doi.org/10.7554/eLife.43191</a></li>
 </ul>
 
+<nav class="notenav no-print" style="display:flex;flex-wrap:wrap;gap:12px;margin:48px 0 8px"><a href="../../notes/apc-working-memory/index.html" style="flex:1 1 240px;text-align:left;text-decoration:none;color:inherit;border:1px solid var(--line);border-radius:8px;padding:12px 14px"><small style="opacity:.7">← Previous note</small><br><b>Working Memory in an Olfactory Sensory Cortex</b></a><a href="../../notes/generalised-linear-models/index.html" style="flex:1 1 240px;text-align:right;text-decoration:none;color:inherit;border:1px solid var(--line);border-radius:8px;padding:12px 14px"><small style="opacity:.7">Next note →</small><br><b>Generalised Linear Models</b></a></nav><p class="no-print" style="text-align:center;margin:8px 0 0"><a href="../../index.html">All notes in the library</a></p>
 <div class="foot">Built with Explainer-Notes tools · 2026-12-23</div>
 </main>
 </div>
@@ -4848,5 +4851,6 @@ between mice is counted.</p>
 <script src="assets/w-model_play.js"></script>
 <script src="assets/widgets.js"></script>
 <script src="assets/reader.js"></script>
+<script src="../../disclaimer.js" data-key="explainer-notes" data-mode="strip" data-report="https://github.com/ZetaOne/Explainer-Notes/issues" defer></script>
 </body>
 </html>

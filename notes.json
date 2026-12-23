@@ -40,7 +40,8 @@
    "cloth": "#3a1f2e",
    "ink": "#ffb3cf",
    "tint": "#1d1018"
-  }
+  },
+  "slides": "notes/apc-working-memory/deck.html"
  },
  {
   "id": "zhang-2019-model-comparison",
@@ -61,7 +62,8 @@
    "cloth": "#3b2a1a",
    "ink": "#ffc98a",
    "tint": "#1c140d"
-  }
+  },
+  "slides": "notes/zhang-2019-model-comparison/deck.html"
  },
  {
   "id": "generalised-linear-models",
@@ -82,7 +84,8 @@
    "cloth": "#1d3a38",
    "ink": "#8fe3d8",
    "tint": "#0f1d1c"
-  }
+  },
+  "slides": "notes/generalised-linear-models/deck.html"
  },
  {
   "id": "bifurcation-olfactory",
@@ -103,7 +106,8 @@
    "cloth": "#1f2f45",
    "ink": "#9ee6c9",
    "tint": "#111a26"
-  }
+  },
+  "slides": "notes/bifurcation-olfactory/deck.html"
  },
  {
   "id": "disorder-complex-odors",
@@ -124,7 +128,8 @@
    "cloth": "#2a2f1a",
    "ink": "#e8c46a",
    "tint": "#15170e"
-  }
+  },
+  "slides": "notes/disorder-complex-odors/deck.html"
  },
  {
   "id": "demixing-odors",
@@ -145,7 +150,8 @@
    "cloth": "#163638",
    "ink": "#f0b77c",
    "tint": "#0d1a1b"
-  }
+  },
+  "slides": "notes/demixing-odors/deck.html"
  },
  {
   "id": "oja-1982",
@@ -166,6 +172,7 @@
    "cloth": "#3a2233",
    "ink": "#9fd8de",
    "tint": "#191117"
-  }
+  },
+  "slides": "notes/oja-1982/deck.html"
  }
 ]

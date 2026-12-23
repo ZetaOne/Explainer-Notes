@@ -22,6 +22,7 @@ body.deck-body { font-size: clamp(15px, 1.15vw + 0.55vh, 24px) }
 .slide p, .slide li { line-height: 1.45 }
 .slide figure { margin: .6em auto }
 .slide figure img, .slide figure svg { max-height: 58vh; width: auto; max-width: 100%; display: block; margin: 0 auto }
+.slide figure img.print-still { display: none }
 .slide figure.anim svg { max-height: 54vh }
 .slide figcaption { font-size: .78em }
 .slide .figtools { display: none }
@@ -76,3 +77,4 @@ body.overview .deck-map, body.overview .deck-nav { display: none }
 .slide.off { visibility: hidden; transition: transform .45s cubic-bezier(.4, .1, .2, 1), opacity .45s, visibility 0s linear .45s }
 .slide.cur { visibility: visible; transition: transform .45s cubic-bezier(.4, .1, .2, 1), opacity .45s, visibility 0s }
 body.overview .slide { visibility: visible }
+.slide figure video { max-height: 62vh; width: auto; max-width: 100%; display: block; margin: 0 auto }

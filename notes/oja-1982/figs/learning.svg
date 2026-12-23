@@ -1671,7 +1671,7 @@ Q 260.148025 112.884303 260.148025 117.384303
 L 260.148025 132.834303 
 Q 260.148025 137.334303 264.648025 137.334303 
 z
-" style="fill: #ffffff; opacity: 0.85"/>
+" style="fill: none; opacity: 0.85"/>
     </g>
     <!-- $\vec w\to\vec e_1,\ \|\vec w\|\to 1$ -->
     <g style="fill: #0e7c86" transform="translate(264.648025 129.084303) scale(0.15 -0.15)">

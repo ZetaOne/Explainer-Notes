@@ -1161,7 +1161,7 @@ L 119.525 143
 L 119.525 29.1 
 L 58.1 29.1 
 z
-" style="fill: #ffffff; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="text_15">
      <!-- $\sigma$ (pA) -->
@@ -2077,7 +2077,7 @@ L 472.814097 127.25
 L 472.814097 29.1 
 L 424.514097 29.1 
 z
-" style="fill: #ffffff; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="text_35">
      <!-- $\sigma$ (pA) -->

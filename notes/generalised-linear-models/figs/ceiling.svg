@@ -1420,7 +1420,7 @@ L 217.052344 240.5452
 L 217.052344 205.8952 
 L 54.975 205.8952 
 z
-" style="fill: #ffffff; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="line2d_21">
      <path d="M 59.175 214.2952 

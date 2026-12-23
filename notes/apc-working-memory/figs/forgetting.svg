@@ -26,7 +26,7 @@ L 650.63952 305.03952
 L 650.63952 0 
 L 0 0 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
   </g>
   <g id="axes_1">
    <g id="patch_2">
@@ -35,7 +35,7 @@ L 333.093823 260.14952
 L 333.093823 27.295937 
 L 53.12 27.295937 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="matplotlib.axis_1">
     <g id="xtick_1">
@@ -1530,7 +1530,7 @@ L 326.093823 58.334375
 L 326.093823 34.295937 
 L 188.193823 34.295937 
 z
-" style="fill: #ffffff; opacity: 0.9; stroke: #c3c9d0; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #c3c9d0; stroke-linejoin: miter"/>
     </g>
     <g id="line2d_22">
      <path d="M 193.793823 44.795937 
@@ -1634,7 +1634,7 @@ L 646.31952 260.14952
 L 646.31952 27.295937 
 L 366.345698 27.295937 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="PolyCollection_1">
     <defs>
@@ -3061,7 +3061,7 @@ L 493.870073 70.904687
 L 493.870073 33.295937 
 L 372.345698 33.295937 
 z
-" style="fill: #ffffff; opacity: 0.9; stroke: #c3c9d0; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #c3c9d0; stroke-linejoin: miter"/>
     </g>
     <g id="line2d_30">
      <path d="M 377.145698 42.295937 

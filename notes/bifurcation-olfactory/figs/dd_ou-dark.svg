@@ -6443,7 +6443,7 @@ L 135.7275 240.2952
 L 135.7275 187.4952 
 L 63.7875 187.4952 
 z
-" style="fill: #1f242b; opacity: 0.9; stroke: #55606c; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #55606c; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="line2d_18">
      <path d="M 68.1875 196.2952 

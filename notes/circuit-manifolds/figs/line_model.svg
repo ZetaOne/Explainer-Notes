@@ -26,7 +26,7 @@ L 650.63952 290.63952
 L 650.63952 0 
 L 0 0 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
   </g>
   <g id="axes_1">
    <g id="patch_2">
@@ -35,7 +35,7 @@ L 187.716728 242.81952
 L 187.716728 23.07 
 L 50.41 23.07 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="patch_3">
     <path d="M 50.41 232.830905 
@@ -1112,7 +1112,7 @@ L 447.68563 231.633971
 L 447.68563 34.255549 
 L 250.307208 34.255549 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="matplotlib.axis_3">
     <g id="xtick_3">
@@ -4059,7 +4059,7 @@ L 646.31952 242.81952
 L 646.31952 23.07 
 L 474.68611 23.07 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="PathCollection_1">
     <defs>

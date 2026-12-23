@@ -26,7 +26,7 @@ L 650.63952 305.03952
 L 650.63952 0 
 L 0 0 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
   </g>
   <g id="axes_1">
    <g id="patch_2">
@@ -35,7 +35,7 @@ L 323.82976 260.31952
 L 323.82976 27.295938 
 L 49.62 27.295938 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="step1">
     <path d="M 62.08408 260.31952 
@@ -1460,7 +1460,7 @@ L 646.31952 260.31952
 L 646.31952 27.295938 
 L 372.10976 27.295938 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="step1">
     <path d="M 384.57384 260.31952 

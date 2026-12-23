@@ -3994,7 +3994,7 @@ Q 208.340671 33.2556 208.340671 37.1556
 L 208.340671 76.4156 
 Q 208.340671 80.3156 212.240671 80.3156 
 z
-" style="fill: #1f242b; opacity: 0.85"/>
+" style="fill: none; opacity: 0.85"/>
     </g>
     <!-- exact posterior -->
     <g style="fill: #3cc6cf" transform="translate(231.226765 50.2206) scale(0.13 -0.13)">
@@ -4442,7 +4442,7 @@ Q 184.61364 94.46136 184.61364 98.36136
 L 184.61364 111.36136 
 Q 184.61364 115.26136 188.51364 115.26136 
 z
-" style="fill: #1f242b; opacity: 0.85"/>
+" style="fill: none; opacity: 0.85"/>
     </g>
     <!-- factorised gamma $q_1q_2$ -->
     <g style="fill: #f4a259" transform="translate(188.51364 108.11136) scale(0.13 -0.13)">

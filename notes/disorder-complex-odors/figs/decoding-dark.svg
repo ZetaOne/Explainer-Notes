@@ -1328,7 +1328,7 @@ L 306.950341 410.672
 L 306.950341 374.372 
 L 58.817841 374.372 
 z
-" style="fill: #1f242b; opacity: 0.9; stroke: #55606c; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #55606c; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="line2d_16">
      <path d="M 63.217841 383.172 
@@ -2083,7 +2083,7 @@ L 602.677628 410.672
 L 602.677628 374.372 
 L 402.25419 374.372 
 z
-" style="fill: #1f242b; opacity: 0.9; stroke: #55606c; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #55606c; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="line2d_34">
      <path d="M 406.65419 383.172 

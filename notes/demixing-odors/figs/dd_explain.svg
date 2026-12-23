@@ -1062,7 +1062,7 @@ Q 34.435915 157.706585 34.435915 161.756585
 L 34.435915 175.256585 
 Q 34.435915 179.306585 38.485915 179.306585 
 z
-" style="fill: #ffffff; opacity: 0.85"/>
+" style="fill: none; opacity: 0.85"/>
     </g>
     <!-- prediction: odor 3 alone -->
     <g style="fill: #b0306a" transform="translate(38.485915 171.881585) scale(0.135 -0.135)">

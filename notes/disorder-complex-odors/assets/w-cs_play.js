@@ -37,10 +37,12 @@ NotesWidgets["cs_play"] = function (box, ctl, lib) {
   tru.updateDataArray = function () { var X = [], Y = []; for (var j = 0; j < N; j++) if (x[j] > 0) { X.push(j, j, NaN); Y.push(0, x[j], NaN); } this.dataX = X; this.dataY = Y; };
   rec.updateDataArray = function () { var X = [], Y = []; for (var j = 0; j < N; j++) if (xh[j] > 0.02) { X.push(j + 0.35, j + 0.35, NaN); Y.push(0, xh[j], NaN); } this.dataX = X; this.dataY = Y; };
   b.create("text", [1, 2.25, function () {
-    return "N = " + N + " molecules, K = " + K + " present, M = " + M + " sensors: mean squared error " + err.toExponential(1) +
-      (err < 0.01 ? "  (decoded)" : "  (failed)");
+    return "N = " + N + " molecules, K = " + K + " present, M = " + M + " sensors";
   }], { fontSize: 14, fixed: true });
-  b.create("text", [1, 1.95, "orange: true odor   teal: recovered"], { fontSize: 12, fixed: true, color: C.grey });
+  b.create("text", [1, 1.98, function () {
+    return "mean squared error " + err.toExponential(1) + (err < 0.01 ? "  (decoded)" : "  (failed)");
+  }], { fontSize: 14, fixed: true });
+  b.create("text", [1, 1.72, "orange: true odor   teal: recovered"], { fontSize: 12, fixed: true, color: C.grey });
   ctl.slider("molecules present K", 1, 20, 1, K, function (v) { K = v; draw(); b.update(); }, function (x) { return x; });
   ctl.slider("sensors M", 4, 60, 1, M, function (v) { M = v; draw(); b.update(); }, function (x) { return x; });
   ctl.button("New odor and sensors", function () { seed = Math.floor(Math.random() * 1e9); draw(); b.update(); });

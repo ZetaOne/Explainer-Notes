@@ -26,7 +26,7 @@ L 650.63952 283.43952
 L 650.63952 0 
 L 0 0 
 z
-" style="fill: #16191d"/>
+" style="fill: none"/>
   </g>
   <g id="axes_1">
    <g id="patch_2">
@@ -35,7 +35,7 @@ L 322.07976 233.65952
 L 322.07976 23.07 
 L 40.82 23.07 
 z
-" style="fill: #16191d"/>
+" style="fill: none"/>
    </g>
    <g id="matplotlib.axis_1">
     <g id="xtick_1">
@@ -1428,7 +1428,7 @@ L 646.31952 233.65952
 L 646.31952 23.07 
 L 365.05976 23.07 
 z
-" style="fill: #16191d"/>
+" style="fill: none"/>
    </g>
    <g id="matplotlib.axis_3">
     <g id="xtick_18">

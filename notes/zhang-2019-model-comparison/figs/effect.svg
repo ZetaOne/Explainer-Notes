@@ -2562,7 +2562,7 @@ L 279.266875 251.198
 L 279.266875 198.398 
 L 60.6625 198.398 
 z
-" style="fill: #ffffff; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="line2d_20">
      <path d="M 65.0625 207.198 

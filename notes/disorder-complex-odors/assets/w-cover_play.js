@@ -13,7 +13,7 @@ NotesWidgets["cover_play"] = function (box, ctl, lib) {
     var s = 0; for (var i = 0; i < terms.length; i++) s += Math.exp(terms[i] - m);
     return Math.min(1, Math.exp(m) * s);
   }
-  var b = JXG.JSXGraph.initBoard(box.id, { boundingbox: [-25, 1.12, 620, -0.14], axis: true, showCopyright: false, showNavigation: false,
+  var b = JXG.JSXGraph.initBoard(box.id, { boundingbox: [-62, 1.12, 620, -0.14], axis: true, showCopyright: false, showNavigation: false,
     pan: { enabled: false }, zoom: { enabled: false } });
   b.create("functiongraph", [function (x) { return frac(Math.max(1, Math.round(x)), N); }, 1, 600], { strokeColor: C.acc2, strokeWidth: 3, highlight: false });
   b.create("functiongraph", [function (x) { return frac(Math.max(1, Math.round(x)), 24); }, 1, 600], { strokeColor: C.acc, strokeWidth: 1.5, dash: 2, highlight: false });

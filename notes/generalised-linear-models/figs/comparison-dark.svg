@@ -1381,7 +1381,7 @@ L 639.5 82.15
 L 639.5 29.35 
 L 485.622031 29.35 
 z
-" style="fill: #1f242b; opacity: 0.9; stroke: #55606c; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #55606c; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="line2d_18">
      <path d="M 490.022031 38.15 

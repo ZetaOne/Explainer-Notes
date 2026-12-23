@@ -1608,7 +1608,7 @@ L 412.505 67.96
 L 412.505 29.35 
 L 193.768281 29.35 
 z
-" style="fill: #ffffff; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="patch_36">
      <path d="M 198.168281 42 

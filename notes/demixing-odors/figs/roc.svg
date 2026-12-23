@@ -1304,7 +1304,7 @@ L 310.043182 239.7952
 L 310.043182 182.1952 
 L 231.178807 182.1952 
 z
-" style="fill: #ffffff; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="line2d_16">
      <path d="M 235.978807 191.7952 

@@ -26,7 +26,7 @@ L 626.614803 305.03952
 L 626.614803 0 
 L 0 0 
 z
-" style="fill: #16191d"/>
+" style="fill: none"/>
   </g>
   <g id="axes_1">
    <g id="patch_2">
@@ -35,7 +35,7 @@ L 330.417293 260.218582
 L 330.417293 27.295937 
 L 46.12 27.295937 
 z
-" style="fill: #16191d"/>
+" style="fill: none"/>
    </g>
    <g id="patch_3">
     <path d="M 59.042604 260.218582 
@@ -1306,7 +1306,7 @@ L 323.417293 78.172812
 L 323.417293 34.295937 
 L 229.08573 34.295937 
 z
-" style="fill: #16191d; opacity: 0.9; stroke: #55606c; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #55606c; stroke-linejoin: miter"/>
     </g>
     <g id="patch_34">
      <path d="M 234.68573 49.695937 
@@ -1427,7 +1427,7 @@ L 620.632196 260.218582
 L 620.632196 27.295937 
 L 387.709551 27.295937 
 z
-" style="fill: #16191d"/>
+" style="fill: none"/>
    </g>
    <g id="PolyCollection_1">
     <defs>
@@ -1946,7 +1946,7 @@ Q 510.258267 192.537086 510.258267 197.037086
 L 510.258267 210.537086 
 Q 510.258267 215.037086 514.758267 215.037086 
 z
-" style="fill: #16191d; opacity: 0.92; stroke: #55606c; stroke-width: 0.8; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.92; stroke: #55606c; stroke-width: 0.8; stroke-linejoin: miter"/>
     </g>
     <!-- area = 0.79 -->
     <g style="fill: #e8ecf1" transform="translate(514.758267 207.281618) scale(0.15 -0.15)">

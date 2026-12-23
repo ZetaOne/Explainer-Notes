@@ -790,7 +790,7 @@ Q 205.703693 145.6 205.703693 149.2
 L 205.703693 161.2 
 Q 205.703693 164.8 209.303693 164.8 
 z
-" style="fill: #ffffff; opacity: 0.85"/>
+" style="fill: none; opacity: 0.85"/>
     </g>
     <!-- 1 bit: a binary switch -->
     <g style="fill: #8a939c" transform="translate(209.303693 158.2) scale(0.12 -0.12)">
@@ -1347,7 +1347,7 @@ L 160.245 239.7952
 L 160.245 200.1952 
 L 55.725 200.1952 
 z
-" style="fill: #ffffff; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #c3c9d0; stroke-width: 1.2; stroke-linejoin: miter"/>
     </g>
     <g id="line2d_30">
      <path d="M 60.525 209.7952 

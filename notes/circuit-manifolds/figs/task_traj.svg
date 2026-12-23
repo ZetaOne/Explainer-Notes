@@ -26,7 +26,7 @@ L 650.63952 167.78952
 L 650.63952 0 
 L 0 0 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
   </g>
   <g id="axes_1">
    <g id="patch_2">
@@ -35,7 +35,7 @@ L 144.71952 142.46952
 L 144.71952 23.07 
 L 25.32 23.07 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="matplotlib.axis_1">
     <g id="text_1">
@@ -1361,7 +1361,7 @@ L 270.11952 142.46952
 L 270.11952 23.07 
 L 150.72 23.07 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="matplotlib.axis_3">
     <g id="text_4">
@@ -2293,7 +2293,7 @@ L 395.51952 142.46952
 L 395.51952 23.07 
 L 276.12 23.07 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="matplotlib.axis_5">
     <g id="text_6">
@@ -3149,7 +3149,7 @@ L 520.91952 142.46952
 L 520.91952 23.07 
 L 401.52 23.07 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="matplotlib.axis_7">
     <g id="text_8">
@@ -3956,7 +3956,7 @@ L 646.31952 142.46952
 L 646.31952 23.07 
 L 526.92 23.07 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="matplotlib.axis_9">
     <g id="text_10">

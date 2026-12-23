@@ -26,7 +26,7 @@ L 650.63952 312.23952
 L 650.63952 0 
 L 0 0 
 z
-" style="fill: #16191d"/>
+" style="fill: none"/>
   </g>
   <g id="axes_1">
    <g id="patch_2">
@@ -35,7 +35,7 @@ L 317.166557 267.34952
 L 317.166557 27.295937 
 L 46.29 27.295937 
 z
-" style="fill: #16191d"/>
+" style="fill: none"/>
    </g>
    <g id="PolyCollection_1">
     <path d="M 73.318489 188.674559 
@@ -2815,7 +2815,7 @@ L 646.31952 267.34952
 L 646.31952 27.295937 
 L 375.442963 27.295937 
 z
-" style="fill: #16191d"/>
+" style="fill: none"/>
    </g>
    <g id="PolyCollection_8">
     <defs>
@@ -3826,7 +3826,7 @@ L 535.931713 261.34952
 L 535.931713 189.64952 
 L 381.442963 189.64952 
 z
-" style="fill: #16191d; opacity: 0.9; stroke: #55606c; stroke-linejoin: miter"/>
+" style="fill: none; opacity: 0.9; stroke: #55606c; stroke-linejoin: miter"/>
     </g>
     <g id="patch_9">
      <path d="M 386.242963 202.92077 

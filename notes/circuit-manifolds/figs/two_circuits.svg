@@ -26,7 +26,7 @@ L 650.63952 477.83952
 L 650.63952 0 
 L 0 0 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
   </g>
   <g id="axes_1">
    <g id="patch_2">
@@ -35,7 +35,7 @@ L 192.923899 190.03952
 L 192.923899 23.07 
 L 4.32 23.07 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="PathCollection_1">
     <defs>
@@ -6536,7 +6536,7 @@ L 419.897951 190.03952
 L 419.897951 23.07 
 L 252.928431 23.07 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="patch_6">
     <path d="M 336.413191 158.732735 
@@ -10409,7 +10409,7 @@ L 646.31952 190.03952
 L 646.31952 23.07 
 L 457.715621 23.07 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="PathCollection_2">
     <defs>
@@ -16660,7 +16660,7 @@ L 192.923899 427.63952
 L 192.923899 260.67 
 L 4.32 260.67 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="PathCollection_3">
     <defs>
@@ -22799,7 +22799,7 @@ L 419.897951 427.63952
 L 419.897951 260.67 
 L 252.928431 260.67 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="patch_82">
     <path d="M 336.413191 396.332735 
@@ -26374,7 +26374,7 @@ L 646.31952 427.63952
 L 646.31952 260.67 
 L 457.715621 260.67 
 z
-" style="fill: #ffffff"/>
+" style="fill: none"/>
    </g>
    <g id="PathCollection_4">
     <defs>

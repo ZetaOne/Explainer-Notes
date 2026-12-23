@@ -1027,7 +1027,7 @@ Q 280.335 135.038538 280.335 138.788538
 L 280.335 151.288538 
 Q 280.335 155.038538 284.085 155.038538 
 z
-" style="fill: #1f242b; opacity: 0.85"/>
+" style="fill: none; opacity: 0.85"/>
     </g>
     <!-- iteration 1 -->
     <g style="fill: #f4a259" transform="translate(284.085 148.163538) scale(0.125 -0.125)">
@@ -1121,7 +1121,7 @@ Q 79.455 64.672385 79.455 68.422385
 L 79.455 80.922385 
 Q 79.455 84.672385 83.205 84.672385 
 z
-" style="fill: #1f242b; opacity: 0.85"/>
+" style="fill: none; opacity: 0.85"/>
     </g>
     <!-- iteration 2 -->
     <g style="fill: #f4a259" transform="translate(83.205 77.797385) scale(0.125 -0.125)">
@@ -1150,7 +1150,7 @@ Q 179.895 179.603769 179.895 183.353769
 L 179.895 195.853769 
 Q 179.895 199.603769 183.645 199.603769 
 z
-" style="fill: #1f242b; opacity: 0.85"/>
+" style="fill: none; opacity: 0.85"/>
     </g>
     <!-- iterations 3–5 (converged) -->
     <g style="fill: #3cc6cf" transform="translate(183.645 192.728769) scale(0.125 -0.125)">

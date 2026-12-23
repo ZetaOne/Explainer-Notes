@@ -181,6 +181,7 @@ section.list {{ padding: 30px var(--gut) 10px }}
 </footer>
 <script type="application/json" id="books-data">{data}</script>
 <script src="./app.js" defer></script>
+<script src="disclaimer.js" data-key="explainer-notes" data-mode="banner" data-report="https://github.com/ZetaOne/Explainer-Notes/issues" defer></script>
 </body>
 </html>
 """
