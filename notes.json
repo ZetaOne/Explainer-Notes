@@ -1,5 +1,90 @@
 [
  {
+  "id": "circuit-manifolds",
+  "title": "Neural Manifolds and Circuit Structure",
+  "short": "Circuits & Manifolds",
+  "cite": "Pezon et al. 2026",
+  "paper": "Linking neural manifolds to circuit structure in recurrent networks",
+  "journal": "Neuron 114, 1682–1694",
+  "doi": "https://doi.org/10.1016/j.neuron.2025.12.047",
+  "read": "notes/circuit-manifolds/index.html",
+  "slides": "notes/circuit-manifolds/deck.html",
+  "summary": "Very different recurrent circuits can produce the same low-dimensional dynamics, so the dynamics cannot identify the circuit; but the cloud of single neurons can never have more dimensions or pieces than the circuit, so it can rule circuits out.",
+  "back": [
+   "Starts from the basics of recurrent networks (flows, attractors, chaos, low-rank connectivity), then follows the paper's framework of neurons placed in a circuit space, with the Engel preview's framing.",
+   "Spiking networks re-implemented from the Methods: two circuits with one limit cycle, five circuits solving one task, a trained rank-2 RNN, and a test of how many neurons the footprint needs. With a slide deck."
+  ],
+  "kind": "Explainer notes · re-simulated · slides",
+  "colors": {
+   "cloth": "#14303a",
+   "ink": "#8fe3ea",
+   "tint": "#0c1a20"
+  }
+ },
+ {
+  "id": "apc-working-memory",
+  "title": "Working Memory in an Olfactory Sensory Cortex",
+  "short": "APC Working Memory",
+  "cite": "Zhang et al. 2019",
+  "paper": "Active information maintenance in working memory by a sensory cortex",
+  "journal": "eLife 8, e43191",
+  "doi": "https://doi.org/10.7554/eLife.43191",
+  "read": "notes/apc-working-memory/index.html",
+  "summary": "In mice holding an odor in mind through a delay, the anterior piriform cortex keeps information about the sample, and silencing it during the delay impairs the memory, not the smelling.",
+  "back": [
+   "The delayed paired-association task, signal detection and d', the optogenetic interaction test, and model selection by AIC, each derived step by step.",
+   "Single-neuron auROC and selectivity, population decoding across time, on data simulated to match the paper's statistics; two deep dives and a model-selection widget."
+  ],
+  "kind": "Explainer notes · simulated data",
+  "colors": {
+   "cloth": "#3a1f2e",
+   "ink": "#ffb3cf",
+   "tint": "#1d1018"
+  }
+ },
+ {
+  "id": "zhang-2019-model-comparison",
+  "title": "Model Comparison of Working-Memory Performance",
+  "short": "Zhang 2019 Model Comparison",
+  "cite": "Zhang et al. 2019",
+  "paper": "Active information maintenance in working memory by a sensory cortex",
+  "journal": "eLife 8, e43191",
+  "doi": "https://doi.org/10.7554/eLife.43191",
+  "read": "notes/zhang-2019-model-comparison/index.html",
+  "summary": "Figure 3g–j of Zhang et al. re-fitted from the published source data: seven linear models of correct rate, compared by AIC, BIC, F tests and the bootstrap, and what the selected model does and does not show.",
+  "back": [
+   "All seven candidate models rebuilt from the eLife source data, reproducing the published coefficients, AIC and r².",
+   "Akaike weights, the bootstrap and permutation tests, logistic and recoded alternatives, and a model-builder widget, with four deep dives."
+  ],
+  "kind": "Explainer notes · re-fitted",
+  "colors": {
+   "cloth": "#3b2a1a",
+   "ink": "#ffc98a",
+   "tint": "#1c140d"
+  }
+ },
+ {
+  "id": "generalised-linear-models",
+  "title": "Generalised Linear Models",
+  "short": "Generalised Linear Models",
+  "cite": "Nelder and Wedderburn 1972",
+  "paper": "Generalized linear models",
+  "journal": "J. R. Stat. Soc. A 135, 370–384",
+  "doi": "https://doi.org/10.2307/2344614",
+  "read": "notes/generalised-linear-models/index.html",
+  "summary": "One framework for binary outcomes, counts and positive data: families and links, the exponential family, fitting by iteratively reweighted least squares, and comparing models by deviance, AIC and BIC.",
+  "back": [
+   "Logistic regression of task performance and a Poisson GLM of a spike train, each fitted and checked step by step.",
+   "Design matrices and interactions, the bootstrap and permutation tests, and time rescaling, with five deep dives."
+  ],
+  "kind": "Explainer notes · methods",
+  "colors": {
+   "cloth": "#1d3a38",
+   "ink": "#8fe3d8",
+   "tint": "#0f1d1c"
+  }
+ },
+ {
   "id": "bifurcation-olfactory",
   "title": "Bifurcation and Temporal Coding in Olfactory Receptor Neurons",
   "short": "Bifurcation in ORNs",
@@ -7,7 +92,7 @@
   "paper": "Bifurcation enhances temporal information encoding in the olfactory periphery",
   "journal": "PRX Life 2, 043011",
   "doi": "https://doi.org/10.1103/PRXLife.2.043011",
-  "read": "https://claude.ai/artifact/E2PsALmqs8qyxJAeJnV8PU",
+  "read": "notes/bifurcation-olfactory/index.html",
   "summary": "Olfactory receptor neurons held near a saddle-node bifurcation encode the timing of odor fluctuations, normalise to their variance, and are kept there by calcium-mediated adaptation across odor levels.",
   "back": [
    "The paper's Na+K, Hopf and calcium-adapting models, re-implemented from Appendix A and re-simulated, with a check that finds the printed calcium gain inconsistent with the 30 Hz adapted rate.",
@@ -28,7 +113,7 @@
   "paper": "Disorder and the neural representation of complex odors",
   "journal": "Frontiers in Computational Neuroscience 16:917786",
   "doi": "https://doi.org/10.3389/fncom.2022.917786",
-  "read": "https://claude.ai/artifact/AHn1uMMc9WVCN86A6yWKSq",
+  "read": "notes/disorder-complex-odors/index.html",
   "summary": "Broadly tuned, disordered receptors compress sparse odor mixtures into a few dozen responses while preserving their distances; a random expansion into Kenyon cells then supports linear classification of arbitrary associations.",
   "back": [
    "Re-analysed on the Hallem–Carlson Drosophila data: L1 decoding of mixtures, the distortion θ, divisive normalization, and Kenyon-cell classification with random versus structured wiring.",
@@ -49,7 +134,7 @@
   "paper": "A probabilistic approach to demixing odors",
   "journal": "Nature Neuroscience 20, 98–106",
   "doi": "https://doi.org/10.1038/nn.4444",
-  "read": "https://claude.ai/artifact/R3wQ5WxZLCxpukbwgm38fw",
+  "read": "notes/demixing-odors/index.html",
   "summary": "Smelling a mixture as Bayesian inference: a bulb–cortex loop credits every receptor spike to the odors that best explain it, and mitral cells fall silent once the scene is understood.",
   "back": [
    "The paper's network, re-implemented from its Methods and re-simulated: 160 receptor types, 640 odors, 480 granule cells.",
@@ -70,7 +155,7 @@
   "paper": "Simplified neuron model as a principal component analyzer",
   "journal": "Journal of Mathematical Biology 15, 267–273",
   "doi": "https://doi.org/10.1007/BF00275687",
-  "read": "https://claude.ai/artifact/XHk2XfFhDZuRX9VnxoLdPH",
+  "read": "notes/oja-1982/index.html",
   "summary": "Hebb's rule plus a response-dependent decay: the weights swing onto the input's long axis and settle at unit length.",
   "back": [
    "Why plain Hebbian learning runs away, how normalising and keeping the first order gives Oja's rule, and why only the top eigenvector is stable.",

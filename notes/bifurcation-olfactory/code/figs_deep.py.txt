@@ -1,0 +1,98 @@
+"""Figures and numbers for the deep-dive pages. Called from figs.py: run(K, S) -> numbers dict."""
+import numpy as np
+
+import bifmodel as B
+
+DT = 0.05
+
+
+def run(K, S):
+    nums = {}
+    IBF, VB = B.nak_saddle_node(); p = B.NAK
+    # ---- SNIC normal form: curvature of the fixed-point curve and the effective capacitance -------------------
+    h = 1e-3
+    kappa = -float((B.nak_rest_current(VB + h) - 2 * B.nak_rest_current(VB) + B.nak_rest_current(VB - h)) / h ** 2)
+    ni = float(B.ninf(VB)); dni = ni * (1 - ni) / p["kn"]
+    Ceff = p["C"] - p["tn"] * dni * p["gK"] * (VB - p["EK"])
+    A_pred = 1000 * np.sqrt(kappa / 2) / (np.pi * Ceff)
+    nums["snic"] = dict(Vb=round(VB, 2), kappa=round(kappa, 3), Ceff=round(Ceff, 3), A_pred=round(A_pred, 1), A_fit=129.3,
+                        n_inf=round(ni, 5), dn_inf=round(dni, 6), gK_drive=round(p["gK"] * (VB - p["EK"]), 1),
+                        dI30=round((30 / A_pred) ** 2, 3), f01=round(A_pred * 0.1, 1), f05=round(A_pred * np.sqrt(0.5), 1))
+
+    def normal():
+        fig, (a, b) = K.figure(wide=True, h=4.0, ncols=2)
+        V = np.linspace(VB - 12, VB + 12, 300)
+        a.plot(V, B.nak_rest_current(V), color=K.BLUE, lw=2.6, label="fixed points: $I_{\\rm fp}(V)$")
+        a.plot(V, IBF - 0.5 * kappa * (V - VB) ** 2, color=K.ORANGE, ls="--", lw=2.2, label="parabola at the fold")
+        a.plot(VB, IBF, "o", color=K.ACC2, ms=10); a.text(VB + 0.8, IBF + 0.15, f"fold: $I_b$={IBF:.3f} pA", color=K.ACC2, fontsize=12.5)
+        a.set_ylim(IBF - 8, IBF + 1.5); a.set_xlabel("$V$ (mV)"); a.set_ylabel("current (pA)"); a.legend(loc="lower center", fontsize=11)
+        a.set_title("where rest and threshold meet")
+        d, r = S["fI_d"], S["fI_r"]; m = d > 0
+        b.loglog(d[m], r[m], "o", color=K.BLUE, ms=6, label="simulation")
+        x = np.geomspace(1e-3, 2.5, 100)
+        b.loglog(x, A_pred * np.sqrt(x), color=K.ORANGE, ls="--", lw=2.2, label=f"normal form: {A_pred:.0f}$\\sqrt{{\\Delta I}}$")
+        b.set_xlabel(r"$\Delta I=I-I_b$ (pA)"); b.set_ylabel("rate (Hz)"); b.legend(loc="upper left", fontsize=11); b.set_title("square-root onset")
+        return fig
+
+    K.themed("dd_normal", normal, wide=True, alt="left: the fixed-point current curve with its parabolic fold; right: log-log firing rate against distance to threshold, following a square root")
+
+    # ---- variance: an O-U process is the same process at every sigma once divided by sigma ----------------------
+    t = np.arange(3000) / 1000
+    traces = {s: B.ou(3000.0, 1.0, 0.0, s, 200.0, 5) for s in (0.05, 0.2, 0.8)}
+    nums["ou"] = dict(sigmas=[0.05, 0.2, 0.8], blank_frac=np.round(S["blank_frac"], 2).tolist(), blank_mean=np.round(S["blank_mean"], 1).tolist(),
+                      tau_s=200, var_check=round(float(np.var(B.ou(2e6, 1.0, 0.0, 0.2, 200.0, 9))), 4), sigma2=0.04)
+
+    def ou():
+        fig, (a, b) = K.figure(wide=True, h=4.0, ncols=2)
+        cols = [K.BLUE, K.ORANGE, K.ACC2]
+        for (s, x), cl in zip(traces.items(), cols):
+            a.plot(t, x, color=cl, lw=1.5, label=f"$\\sigma$={s}")
+        a.set_xlabel("time (s)"); a.set_ylabel(r"$I-I_b$ (pA)"); a.legend(loc="lower left", fontsize=11); a.set_title("three variances, one seed")
+        for (s, x), cl, lw in zip(traces.items(), cols, (5, 3, 1.4)):
+            b.plot(t, x / s, color=cl, lw=lw)
+        b.axhline(0, color=K.GREY, ls=":", lw=1.4); b.set_xlabel("time (s)"); b.set_ylabel(r"$(I-I_b)/\sigma$"); b.set_title("divided by $\\sigma$: identical")
+        return fig
+
+    K.themed("dd_ou", ou, wide=True, alt="three O-U traces of different size from the same random numbers; divided by sigma they lie exactly on top of each other")
+
+    # ---- information: what the rate filter does ---------------------------------------------------------------
+    T = 3000.0; I = B.ou(T, DT, 4.54, 0.1, 500.0, 77); spk = B.nak_run(I, DT); tt = np.arange(I.size) * DT / 1000
+    rates = {tr: B.rate(spk, DT, tr) for tr in (5.0, 50.0, 300.0)}
+    nums["steuer"] = dict(m=100, N=1e6, err=round(B.binning_error(100, 100, 1e6), 4))
+    trs = S["mi_tr"]; mm = S["mi_minus_tr"]
+    nums["filter"] = {f"{tr:g}": round(float(mm[np.argmin(np.abs(trs - tr))]), 2) for tr in (4.162, 44.814, 300.0)}
+
+    def filt():
+        fig, axs = K.figure(wide=True, h=4.6, nrows=2, sharex=True, gridspec_kw=dict(height_ratios=[1, 1.6]))
+        axs[0].plot(tt, I, color=K.BLUE, lw=1.4); axs[0].axhline(4.54, color=K.ORANGE, ls="--", lw=1.8); axs[0].set_ylabel("$I$ (pA)")
+        for (tr, r), cl, lw in zip(rates.items(), (K.LIGHT, K.ACC, K.ACC2), (1.0, 2.4, 2.4)):
+            axs[1].plot(tt, r, color=cl, lw=lw, label=f"$\\tau_r$={tr:g} ms")
+        axs[1].set_ylim(0, 150); axs[1].set_ylabel("rate (Hz)"); axs[1].set_xlabel("time (s)"); axs[1].legend(loc="upper right", fontsize=11, ncol=3)
+        return fig
+
+    K.themed("dd_filter", filt, wide=True, alt="an input trace and three firing-rate estimates: a 5 ms filter is spiky, 50 ms follows the input, 300 ms washes it out")
+
+    # ---- calcium adaptation: steady state and Weber gain --------------------------------------------------------
+    Sx = np.geomspace(0.01, 1000, 300); gcal = float(S["gI_cal"]); q = B.ORN
+    Isp = B.orn_adapted_current(Sx); Isc = B.orn_adapted_current(Sx, gI=gcal)
+    # fast gain: C frozen at its adapted value C* = gs S/gc, dIs/dS = gI (Ks + C*/Kc)/(Ks + S + C*/Kc)^2
+    Cs = q["gs"] * Sx / q["gc"]; gain = gcal * (q["Ks"] + Cs / q["Kc"]) / (q["Ks"] + Sx + Cs / q["Kc"]) ** 2
+    nums["calcium"] = dict(ratio=round(q["gs"] / q["gc"], 2), Is_printed=round(float(B.orn_adapted_current(45.0)), 1),
+                           Is_cal=round(float(B.orn_adapted_current(45.0, gI=gcal)), 3), tau_eff=round(q["tau_c"] / q["gc"]),
+                           gain_45_over_4p5=round(float(np.interp(45, Sx, gain) / np.interp(4.5, Sx, gain)), 3),
+                           denom=round(1 + q["gs"] / (q["gc"] * q["Kc"]), 2))
+
+    def calc():
+        fig, (a, b) = K.figure(wide=True, h=4.0, ncols=2)
+        a.semilogx(Sx, Isp, color=K.ORANGE, lw=2.4, label=r"$g_I=500$ (printed)")
+        a.semilogx(Sx, Isc, color=K.ACC, lw=2.4, label=rf"$g_I={gcal:.0f}$ (calibrated)")
+        a.axhline(4.54, color=K.GREY, ls=":", lw=1.6); a.text(0.012, 6, r"$I_b$", color=K.GREY, fontsize=14)
+        a.set_yscale("log"); a.set_xlabel("odor $S$"); a.set_ylabel(r"adapted current $I_s^*$ (pA)"); a.legend(loc="lower right", fontsize=11)
+        a.set_title("adapted current is flat in $S$")
+        b.loglog(Sx, gain, color=K.ACC, lw=2.6); b.loglog(Sx, gain[150] * Sx[150] / Sx, color=K.GREY, ls="--", lw=1.8)
+        b.text(Sx[200], gain[150] * Sx[150] / Sx[200] * 2.2, r"$\propto 1/S$", color=K.GREY, fontsize=14)
+        b.set_xlabel("odor $S$"); b.set_ylabel(r"fast gain $\partial I_s/\partial S$"); b.set_title("Weber's law")
+        return fig
+
+    K.themed("dd_calcium", calc, wide=True, alt="left: adapted receptor current against odor level, flat once the odor is detectable; right: fast gain falling as one over the odor level")
+    return nums

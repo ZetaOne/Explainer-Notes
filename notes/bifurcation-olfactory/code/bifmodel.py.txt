@@ -1,0 +1,180 @@
+"""Models of Choi, Rosenbluth, Graf, Kadakia & Emonet (2024), PRX Life 2, 043011, re-implemented from Appendix A.
+
+Units as in the paper: time in ms, voltage in mV, current in pA (per unit capacitance), rates in Hz.
+  nak_*        Na+K (persistent-sodium + potassium, "Morris-Lecar type") model, eqs. (A2a,b); SNIC bifurcation
+  hopf_*       Morris-Lecar model with calcium as the fast current, eqs. (A3a-e); subcritical Hopf bifurcation
+  orn_*        Na+K+Ca biophysical ORN: odor S -> receptor current Is = gI S/(Ks + S + C/Kc), dC/dt = (gs S - gc C)/tau_c
+  ou()         Ornstein-Uhlenbeck input, eq. (A1), exact discretisation, variance sigma^2 = c tau_s / 2
+  rate()       firing rate: spikes (upward crossings of 0 mV) convolved with a unit-area Gaussian of s.d. tau_r (A4)
+  mi()         histogram mutual information, eqs. (A5-A7): 100 rate bins on 0-200 Hz, 100 stimulus bins on mean +- 3 s.d.
+"""
+from __future__ import annotations
+
+import numpy as np
+import numba as nb
+
+# ---- Na+K model (A2) ------------------------------------------------------------------------------
+NAK = dict(gL=8.0, gNa=20.0, gK=10.0, EL=-80.0, ENa=60.0, EK=-90.0, C=1.0, Vm=-20.0, Vn=-25.0, km=15.0, kn=5.0, tn=1.0)
+
+
+def minf(V, p=NAK):
+    return 1 / (1 + np.exp((p["Vm"] - V) / p["km"]))
+
+
+def ninf(V, p=NAK):
+    return 1 / (1 + np.exp((p["Vn"] - V) / p["kn"]))
+
+
+def nak_rest_current(V, p=NAK):
+    """current needed for V to be a fixed point (n = n_inf(V)): fixed points solve I = I_fp(V)"""
+    return -(p["gL"] * (p["EL"] - V) + p["gNa"] * minf(V, p) * (p["ENa"] - V) + ninf(V, p) * p["gK"] * (p["EK"] - V))
+
+
+def nak_vnull(V, I, p=NAK):
+    """V-nullcline n(V) at current I"""
+    return (I + p["gL"] * (p["EL"] - V) + p["gNa"] * minf(V, p) * (p["ENa"] - V)) / (p["gK"] * (V - p["EK"]))
+
+
+def nak_saddle_node():
+    """I_b: the fold of the fixed-point curve I_fp(V) (local maximum on the low-voltage branch)"""
+    V = np.linspace(-80, -40, 400001); I = nak_rest_current(V)
+    k = np.argmax(I[: np.argmin(np.abs(V + 45))])
+    return float(I[k]), float(V[k])
+
+
+@nb.njit(cache=True)
+def _nak(I, dt, V0, n0, gL, gNa, gK, EL, ENa, EK, C, Vm, Vn, km, kn, tn, keepV):
+    N = I.shape[0]; spk = np.zeros(N, np.uint8); Vtr = np.zeros(N if keepV else 1)
+    V = V0; n = n0; up = False
+    for k in range(N):
+        mi = 1.0 / (1.0 + np.exp((Vm - V) / km)); ni = 1.0 / (1.0 + np.exp((Vn - V) / kn))
+        dV = (I[k] + gL * (EL - V) + gNa * mi * (ENa - V) + n * gK * (EK - V)) / C
+        V += dt * dV; n += dt * (ni - n) / tn
+        if V > 0.0 and not up:
+            up = True; spk[k] = 1
+        elif V < -20.0:
+            up = False
+        if keepV:
+            Vtr[k] = V
+    return spk, Vtr, V, n
+
+
+def nak_run(I, dt=0.05, keepV=False, V0=-62.0, n0=0.0):
+    p = NAK
+    spk, Vtr, _, _ = _nak(np.asarray(I, float), dt, V0, n0, p["gL"], p["gNa"], p["gK"], p["EL"], p["ENa"], p["EK"], p["C"],
+                          p["Vm"], p["Vn"], p["km"], p["kn"], p["tn"], keepV)
+    return (spk, Vtr) if keepV else spk
+
+
+def f_I(Is, T=4000.0, dt=0.05, settle=500.0):
+    out = []
+    for I in Is:
+        s = nak_run(np.full(int(T / dt), I), dt)
+        out.append(s[int(settle / dt):].sum() / ((T - settle) / 1000))
+    return np.array(out)
+
+
+# ---- Hopf model (A3) ------------------------------------------------------------------------------
+HOPF = dict(gL=2.0, gCa=4.0, gK=8.0, EL=-60.0, ECa=120.0, EK=-84.0, C=20.0, Vm=-1.2, Vw=2.0, km=18.0, kw=30.0, phi=0.04)
+
+
+@nb.njit(cache=True)
+def _hopf(I, dt, gL, gCa, gK, EL, ECa, EK, C, Vm, Vw, km, kw, phi):
+    N = I.shape[0]; spk = np.zeros(N, np.uint8); V = -60.0; w = 0.0; up = False
+    for k in range(N):
+        m = 0.5 * (1 + np.tanh((V - Vm) / km)); wi = 0.5 * (1 + np.tanh((V - Vw) / kw)); lam = phi * np.cosh((V - Vw) / (2 * kw))
+        dV = (I[k] + gL * (EL - V) + gCa * m * (ECa - V) + w * gK * (EK - V)) / C
+        V += dt * dV; w += dt * lam * (wi - w)
+        if V > 0.0 and not up:
+            up = True; spk[k] = 1
+        elif V < -20.0:
+            up = False
+    return spk
+
+
+def hopf_run(I, dt=0.05):
+    p = HOPF
+    return _hopf(np.asarray(I, float), dt, p["gL"], p["gCa"], p["gK"], p["EL"], p["ECa"], p["EK"], p["C"], p["Vm"], p["Vw"], p["km"], p["kw"], p["phi"])
+
+
+# ---- biophysical ORN with calcium adaptation (eqs. 2, 3) ------------------------------------------
+ORN = dict(gs=0.76875, gc=0.0625, tau_c=250.0, gI=500.0, Ks=0.1, Kc=1.0)
+
+
+@nb.njit(cache=True)
+def _orn(S, dt, gs, gc, tau_c, gI, Ks, Kc, C0, gL, gNa, gK, EL, ENa, EK, Cm, Vm, Vn, km, kn, tn):
+    N = S.shape[0]; spk = np.zeros(N, np.uint8); Is_tr = np.zeros(N); V = -62.0; n = 0.0; Ca = C0; up = False
+    for k in range(N):
+        Is = gI * S[k] / (Ks + S[k] + Ca / Kc)
+        Ca += dt * (gs * S[k] - gc * Ca) / tau_c
+        mi = 1.0 / (1.0 + np.exp((Vm - V) / km)); ni = 1.0 / (1.0 + np.exp((Vn - V) / kn))
+        dV = (Is + gL * (EL - V) + gNa * mi * (ENa - V) + n * gK * (EK - V)) / Cm
+        V += dt * dV; n += dt * (ni - n) / tn
+        if V > 0.0 and not up:
+            up = True; spk[k] = 1
+        elif V < -20.0:
+            up = False
+        Is_tr[k] = Is
+    return spk, Is_tr
+
+
+def orn_run(S, dt=0.1, gI=None, C0=None):
+    q = dict(ORN); p = NAK
+    if gI is not None:
+        q["gI"] = gI
+    if C0 is None:
+        C0 = q["gs"] * float(S[0]) / q["gc"]        # start adapted to the first odor value
+    return _orn(np.asarray(S, float), dt, q["gs"], q["gc"], q["tau_c"], q["gI"], q["Ks"], q["Kc"], C0,
+                p["gL"], p["gNa"], p["gK"], p["EL"], p["ENa"], p["EK"], p["C"], p["Vm"], p["Vn"], p["km"], p["kn"], p["tn"])
+
+
+def orn_adapted_current(S, gI=None):
+    """steady-state receptor current: C* = gs S/gc, Is* = gI S/(Ks + S + C*/Kc)"""
+    q = dict(ORN)
+    if gI is not None:
+        q["gI"] = gI
+    Cs = q["gs"] * S / q["gc"]
+    return q["gI"] * S / (q["Ks"] + S + Cs / q["Kc"])
+
+
+# ---- inputs, rates, information -----------------------------------------------------------------
+def ou(T, dt, mu, sigma, tau_s, seed=0):
+    """O-U process (A1), sampled exactly: x_{k+1} = x_k e^{-dt/tau} + sigma sqrt(1 - e^{-2dt/tau}) xi"""
+    rng = np.random.default_rng(seed); N = int(T / dt)
+    a = np.exp(-dt / tau_s); b = sigma * np.sqrt(1 - a * a)
+    xi = rng.standard_normal(N)
+    return mu + _ar1(xi, a, b, sigma * rng.standard_normal())
+
+
+@nb.njit(cache=True)
+def _ar1(xi, a, b, x0):
+    out = np.empty(xi.shape[0]); x = x0
+    for k in range(xi.shape[0]):
+        x = a * x + b * xi[k]; out[k] = x
+    return out
+
+
+def rate(spk, dt, tau_r):
+    """spike train -> rate in Hz: convolve with a unit-area Gaussian of s.d. tau_r (ms)"""
+    half = int(4 * tau_r / dt); t = np.arange(-half, half + 1) * dt
+    g = np.exp(-0.5 * (t / tau_r) ** 2); g /= g.sum() * dt        # unit area in ms^-1
+    from scipy.signal import fftconvolve
+    return fftconvolve(spk.astype(float), g, mode="same") * 1000.0   # spikes/ms -> Hz
+
+
+def mi(x, r, mask=None, x_bins=100, r_bins=100, r_max=200.0, x_center=None, x_sd=None):
+    """MI(rate; stim) = H(rate) - H(rate|stim) in bits, histogram estimator of Appendix A4"""
+    if mask is not None:
+        x, r = x[mask], r[mask]
+    xc = np.mean(x) if x_center is None else x_center; xs = np.std(x) if x_sd is None else x_sd
+    xe = np.linspace(xc - 3 * xs, xc + 3 * xs, x_bins + 1); re = np.linspace(0, r_max, r_bins + 1)
+    keep = (x >= xe[0]) & (x <= xe[-1]) & (r >= 0) & (r <= r_max)
+    H, _, _ = np.histogram2d(x[keep], r[keep], bins=[xe, re])
+    P = H / H.sum(); px = P.sum(1, keepdims=True); pr = P.sum(0, keepdims=True)
+    nz = P > 0
+    return float((P[nz] * np.log2(P[nz] / (px @ pr)[nz])).sum())
+
+
+def binning_error(mx, my, N):
+    """Steuer et al.: systematic MI error from binning, (mx my - mx - my + 1)/(2N), in nats (Supplemental eq. 1)"""
+    return (mx * my - mx - my + 1) / (2 * N)

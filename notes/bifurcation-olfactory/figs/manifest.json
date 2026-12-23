@@ -1,0 +1,195 @@
+{
+ "adapt": {
+  "alt": "odor steps from 4.5 to 45; with the calibrated gain the firing rate jumps to about 200 Hz and adapts back to 30 Hz; with the printed gain it sits near 240 Hz",
+  "dark": {
+   "file": "adapt-dark.svg",
+   "png": "adapt-dark.png"
+  },
+  "dpi": 300,
+  "file": "adapt.svg",
+  "png": "adapt.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "collapse": {
+  "alt": "dose-response curves for many input variances: spread out against the raw current, gathered together below threshold when the current is divided by sigma",
+  "dark": {
+   "file": "collapse-dark.svg",
+   "png": "collapse-dark.png"
+  },
+  "dpi": 300,
+  "file": "collapse.svg",
+  "png": "collapse.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "cues": {
+  "alt": "an input trace with threshold crossings marked: encounters, blanks, the time between encounters and an encounter's duration",
+  "caption": "",
+  "captions": [
+   "An odor-like input fluctuating around the threshold.",
+   "Upward crossings are odor *encounters*, downward crossings start *blanks*.",
+   "The time between two encounters, \u0394t_ON.",
+   "How long an encounter lasts, t_dur (blank durations likewise)."
+  ],
+  "dark": {
+   "file": "cues-dark.svg",
+   "png": "cues-dark.png"
+  },
+  "dpi": 300,
+  "file": "cues.svg",
+  "kind": "anim",
+  "png": "cues.png",
+  "script": "figs.py",
+  "steps": 4,
+  "wide": true
+ },
+ "dd_calcium": {
+  "alt": "left: adapted receptor current against odor level, flat once the odor is detectable; right: fast gain falling as one over the odor level",
+  "dark": {
+   "file": "dd_calcium-dark.svg",
+   "png": "dd_calcium-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_calcium.svg",
+  "png": "dd_calcium.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "dd_filter": {
+  "alt": "an input trace and three firing-rate estimates: a 5 ms filter is spiky, 50 ms follows the input, 300 ms washes it out",
+  "dark": {
+   "file": "dd_filter-dark.svg",
+   "png": "dd_filter-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_filter.svg",
+  "png": "dd_filter.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "dd_normal": {
+  "alt": "left: the fixed-point current curve with its parabolic fold; right: log-log firing rate against distance to threshold, following a square root",
+  "dark": {
+   "file": "dd_normal-dark.svg",
+   "png": "dd_normal-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_normal.svg",
+  "png": "dd_normal.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "dd_ou": {
+  "alt": "three O-U traces of different size from the same random numbers; divided by sigma they lie exactly on top of each other",
+  "dark": {
+   "file": "dd_ou-dark.svg",
+   "png": "dd_ou-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_ou.svg",
+  "png": "dd_ou.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "dip": {
+  "alt": "a constant current just above threshold gives regular spikes; a 30 ms dip below threshold only delays the next spike",
+  "caption": "",
+  "captions": [
+   "A constant current 0.15 pA above the bifurcation: regular spikes (dotted).",
+   "The same current with a 30 ms dip to 0.3 pA below threshold (red).",
+   "The neuron has technically stopped, but the voltage only shows a late spike.",
+   "Averaged over time this reads as a lower rate, not as an on/off switch."
+  ],
+  "dark": {
+   "file": "dip-dark.svg",
+   "png": "dip-dark.png"
+  },
+  "dpi": 300,
+  "file": "dip.svg",
+  "kind": "anim",
+  "png": "dip.png",
+  "script": "figs.py",
+  "steps": 4,
+  "wide": true
+ },
+ "fI": {
+  "alt": "left: firing rate rising from zero like a square root at the SNIC; right: firing rate jumping to about 10 Hz at the Hopf bifurcation",
+  "dark": {
+   "file": "fI-dark.svg",
+   "png": "fI-dark.png"
+  },
+  "dpi": 300,
+  "file": "fI.svg",
+  "png": "fI.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "ghost": {
+  "alt": "phase plane just above the saddle-node: the state crawls through the narrow gap between the nullclines, then races round the spike",
+  "dark": {
+   "file": "ghost_still-dark.png",
+   "gif": "ghost-dark.webp",
+   "still": "ghost_still-dark.png"
+  },
+  "dpi": 300,
+  "file": "ghost_still.png",
+  "gif": "ghost.webp",
+  "script": "figs.py",
+  "still": "ghost_still.png",
+  "wide": true
+ },
+ "grid": {
+  "alt": "heat map of MI-minus over the mean and standard deviation of the input; information below threshold needs the mean near or just above the bifurcation",
+  "dark": {
+   "file": "grid-dark.svg",
+   "png": "grid-dark.png"
+  },
+  "dpi": 300,
+  "file": "grid.svg",
+  "png": "grid.png",
+  "script": "figs.py",
+  "wide": false
+ },
+ "info": {
+  "alt": "left: MI stays above one bit and MI-minus stays between 0.5 and 1.2 bits over two decades of sigma; right: MI-minus peaks for a rate filter near a tenth of the input timescale",
+  "dark": {
+   "file": "info-dark.svg",
+   "png": "info-dark.png"
+  },
+  "dpi": 300,
+  "file": "info.svg",
+  "png": "info.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "phase_play": {
+  "dark": {
+   "png": "phase_play-dark.png"
+  },
+  "dpi": 300,
+  "kind": "widget-still",
+  "png": "phase_play.png",
+  "script": "figs.py"
+ },
+ "pipeline": {
+  "alt": "an O-U current fluctuating around the bifurcation current, the spikes it causes, and the smoothed firing rate",
+  "caption": "",
+  "captions": [
+   "An O\u2013U current with mean at the bifurcation: \u03bc = I_b, \u03c3 = 0.1 pA, \u03c4_s = 200 ms.",
+   "The Na+K model fires only while the current is above $I_b$ (and a little after).",
+   "Smoothing the spikes with a Gaussian of width \u03c4_r = 50 ms gives a graded firing rate."
+  ],
+  "dark": {
+   "file": "pipeline-dark.svg",
+   "png": "pipeline-dark.png"
+  },
+  "dpi": 300,
+  "file": "pipeline.svg",
+  "kind": "anim",
+  "png": "pipeline.png",
+  "script": "figs.py",
+  "steps": 3,
+  "wide": true
+ }
+}

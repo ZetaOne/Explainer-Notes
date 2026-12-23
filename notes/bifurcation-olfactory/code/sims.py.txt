@@ -1,0 +1,140 @@
+"""All simulations for the bifurcation-olfactory note, cached in figs/_sims.npz (delete to recompute)."""
+import os
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+import sys
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+import bifmodel as B  # noqa: E402
+
+HERE = Path(__file__).parent
+CACHE = HERE / "figs" / "_sims.npz"
+DT = 0.05
+IB_FOLD, VB = B.nak_saddle_node()     # analytic fold of the Na+K model (4.513 pA)
+IB = 4.54                              # the paper's operating point I_b = 4.54 pA, used for every O-U reproduction
+
+
+def hopf_point():
+    from scipy.optimize import brentq
+    p = B.HOPF
+
+    def F(x, I):
+        V, w = x; m = 0.5 * (1 + np.tanh((V - p["Vm"]) / p["km"])); wi = 0.5 * (1 + np.tanh((V - p["Vw"]) / p["kw"]))
+        lam = p["phi"] * np.cosh((V - p["Vw"]) / (2 * p["kw"]))
+        return np.array([(I + p["gL"] * (p["EL"] - V) + p["gCa"] * m * (p["ECa"] - V) + w * p["gK"] * (p["EK"] - V)) / p["C"], lam * (wi - w)])
+
+    def fp(I):
+        wv = lambda V: 0.5 * (1 + np.tanh((V - p["Vw"]) / p["kw"]))
+        return brentq(lambda V: F([V, wv(V)], I)[0], -60, 0)
+
+    def re(I):
+        V = fp(I); x = np.array([V, 0.5 * (1 + np.tanh((V - p["Vw"]) / p["kw"]))]); h = 1e-6; J = np.zeros((2, 2))
+        for j in range(2):
+            e = np.zeros(2); e[j] = h; J[:, j] = (F(x + e, I) - F(x - e, I)) / (2 * h)
+        return np.linalg.eigvals(J)
+    Ih = brentq(lambda I: re(I).real.max(), 95, 105)
+    return Ih, float(np.abs(re(Ih).imag).max())
+
+
+def _dose(args):
+    """dose-response: rate binned against the input current, for one sigma"""
+    model, mu, sigma, tau_s, tau_r, T, seed = args
+    I = B.ou(T, DT, mu, sigma, tau_s, seed)
+    spk = B.nak_run(I, DT) if model == "nak" else B.hopf_run(I, DT)
+    r = B.rate(spk, DT, tau_r)
+    z = (I - mu) / sigma
+    edges = np.linspace(-3, 3, 41); idx = np.digitize(z, edges) - 1
+    mean_r = np.array([r[idx == k].mean() if (idx == k).sum() > 200 else np.nan for k in range(40)])
+    return mean_r
+
+
+def _mi(args):
+    mu, sigma, tau_s, tau_r, T, seed = args
+    I = B.ou(T, DT, mu, sigma, tau_s, seed)
+    r = B.rate(B.nak_run(I, DT), DT, tau_r)
+    sub = slice(int(2000 / DT), None, 10)             # drop 2 s, sample every 0.5 ms
+    x, y = I[sub], r[sub]
+    return B.mi(x, y, x_center=mu, x_sd=sigma), B.mi(x, y, mask=x < IB, x_center=mu, x_sd=sigma), float((x < IB).mean())
+
+
+def _blank_stats(args):
+    sigma, seed = args
+    I = B.ou(200000.0, 1.0, IB, sigma, 200.0, seed)   # 200 s at 1 ms: excursion statistics only
+    below = I < IB; d = np.diff(below.astype(int)); starts = np.where(d == 1)[0]; ends = np.where(d == -1)[0]
+    if ends[0] < starts[0]:
+        ends = ends[1:]
+    n = min(len(starts), len(ends)); dur = ends[:n] - starts[:n]
+    return float(below.mean()), float(dur.mean()), float(np.median(dur))
+
+
+def run():
+    if CACHE.exists():
+        return dict(np.load(CACHE, allow_pickle=True))
+    out = {"Ib": IB, "Ib_fold": IB_FOLD, "Vb": VB}
+    Ih, wh = hopf_point(); out["Ih"] = Ih; out["hopf_freq"] = wh / (2 * np.pi) * 1000
+    # f-I curve (constant current)
+    dI = np.r_[np.linspace(-0.3, 0, 7), np.geomspace(0.002, 2, 30)]
+    out["fI_d"] = dI; out["fI_r"] = B.f_I(IB_FOLD + dI)
+    hI = np.linspace(90, 120, 31); out["hopf_I"] = hI
+    out["hopf_r"] = np.array([B.hopf_run(np.full(int(4000 / DT), I))[int(1000 / DT):].sum() / 3.0 for I in hI])
+    with Pool(min(16, os.cpu_count() or 4)) as P:
+        # Fig 2: dose-response at mu = Ib, tau_s = 200 ms, sigma 0.04 ... 1.6 pA (Na+K); Hopf sigma 4 ... 64 pA
+        sig = np.geomspace(0.04, 1.6, 6); out["dose_sig"] = sig
+        out["dose_nak"] = np.array(P.map(_dose, [("nak", IB, s, 200.0, 50.0, 200000.0, 10 + k) for k, s in enumerate(sig)]))
+        hs = np.geomspace(4, 64, 5); out["dose_hsig"] = hs
+        out["dose_hopf"] = np.array(P.map(_dose, [("hopf", Ih, s, 200.0, 50.0, 200000.0, 30 + k) for k, s in enumerate(hs)]))
+        # Fig 3a: MI and MI- against sigma (tau_s = 500 ms, tau_r = 55 ms, mu = Ib)
+        ms = np.geomspace(0.01, 1.0, 11); out["mi_sig"] = ms
+        res = P.map(_mi, [(IB, s, 500.0, 55.0, 300000.0, 100 + k) for k, s in enumerate(ms)])
+        out["mi_all"] = np.array([r[0] for r in res]); out["mi_minus"] = np.array([r[1] for r in res]); out["frac_below"] = np.array([r[2] for r in res])
+        # Fig 3c/S3: MI- against tau_r at sigma = 0.1
+        trs = np.geomspace(1, 300, 13); out["mi_tr"] = trs
+        out["mi_minus_tr"] = np.array([r[1] for r in P.map(_mi, [(IB, 0.1, 500.0, t, 300000.0, 200 + k) for k, t in enumerate(trs)])])
+        # Fig 3b (coarse): MI- over (mu, sigma)
+        mus = IB + np.linspace(-0.4, 0.4, 9); sg = np.geomspace(0.01, 1.0, 9); out["grid_mu"] = mus; out["grid_sig"] = sg
+        grid = P.map(_mi, [(m, s, 500.0, 55.0, 120000.0, 300 + 9 * i + j) for i, m in enumerate(mus) for j, s in enumerate(sg)])
+        out["grid_mi_minus"] = np.array([g[1] for g in grid]).reshape(9, 9)
+        # excursion statistics below Ib: identical in distribution for every sigma
+        bs = P.map(_blank_stats, [(s, 400 + k) for k, s in enumerate([0.05, 0.2, 0.8])])
+        out["blank_sig"] = np.array([0.05, 0.2, 0.8]); out["blank_frac"] = np.array([b[0] for b in bs]); out["blank_mean"] = np.array([b[1] for b in bs])
+    # Fig 5: calcium adaptation, odor step 4.5 -> 45 at 12 s (printed gI and calibrated gI)
+    dt = 0.1; T = 40000.0; t = np.arange(int(T / dt)) * dt
+    rng = np.random.default_rng(7); fl = B.ou(T, dt, 0.0, 1.0, 200.0, 8)
+    S = np.where(t < 15000, 4.5, 45.0) + fl; S = np.maximum(S, 0.01)
+    gcal = 4.575 / B.orn_adapted_current(4.5) * B.ORN["gI"]
+    out["gI_cal"] = gcal
+    for tag, g in (("cal", gcal), ("printed", None)):
+        spk, Is = B.orn_run(S, dt, gI=g)
+        r = B.rate(spk, dt, 50.0)
+        out[f"step_r_{tag}"] = r[::50]; out[f"step_Is_{tag}"] = Is[::50]
+        out[f"step_rate_{tag}_before"] = float(r[int(10000 / dt):int(15000 / dt)].mean())
+        out[f"step_rate_{tag}_after"] = float(r[int(35000 / dt):].mean())
+        out[f"step_rate_{tag}_peak"] = float(r[int(15000 / dt):int(17000 / dt)].max())
+    out["step_t"] = t[::50]; out["step_S"] = S[::50]
+    # Fig 6a: firing lag = time from an input peak to the spikes it causes: peak of the input-spike cross-correlation, sigma = 0.4
+    lags = {}
+    for tag in ("nak", "orn"):
+        L = []
+        for m in (4.0, 6.0, 8.0, 10.0, 12.0, 15.0):
+            if tag == "nak":
+                d = DT; x = B.ou(120000.0, d, m, 0.4, 200.0, 50); spk = B.nak_run(x, d)
+            else:
+                d = 0.1; x = np.maximum(B.ou(120000.0, d, m, 0.4, 200.0, 51), 0.01); spk, _ = B.orn_run(x, d, gI=gcal)
+            x = x - x.mean(); idx = np.where(spk[int(5000 / d):])[0] + int(5000 / d)
+            n = int(40 / d); sta = np.array([x[idx - k].mean() for k in range(n)])   # input k steps before each spike
+            L.append(np.argmax(sta) * d)
+        lags[tag] = np.array(L)
+    out["lag_mu"] = np.array([4.0, 6.0, 8.0, 10.0, 12.0, 15.0]); out["lag_nak"] = lags["nak"]; out["lag_orn"] = lags["orn"]
+    CACHE.parent.mkdir(exist_ok=True)
+    np.savez_compressed(CACHE, **out)
+    return out
+
+
+if __name__ == "__main__":
+    S = run()
+    for k, v in S.items():
+        if np.ndim(v) <= 1 and np.size(v) < 40:
+            print(k, np.round(v, 3))

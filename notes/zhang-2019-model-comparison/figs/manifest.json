@@ -1,0 +1,134 @@
+{
+ "aic": {
+  "alt": "AIC falls from model 1 to model 6, with model 6 lowest; r-squared rises to about 0.5",
+  "dark": {
+   "file": "aic-dark.svg",
+   "png": "aic-dark.png"
+  },
+  "dpi": 300,
+  "file": "aic.svg",
+  "png": "aic.png",
+  "script": "figs.py",
+  "wide": false
+ },
+ "dd_boot": {
+  "alt": "bootstrap histograms: the AIC difference straddles zero, as does the difference of the two coefficients",
+  "dark": {
+   "file": "dd_boot-dark.svg",
+   "png": "dd_boot-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_boot.svg",
+  "png": "dd_boot.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "dd_coding": {
+  "alt": "model 6 fits differently when laser and genotype are coded plus or minus one; with all lower-order terms the fit is better but AIC is worse",
+  "dark": {
+   "file": "dd_coding-dark.svg",
+   "png": "dd_coding-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_coding.svg",
+  "png": "dd_coding.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "dd_decay": {
+  "alt": "left: the transform rises from 0 towards 50 with time constant 21.37 s; right: the predicted correct rate decays exponentially towards an asymptote",
+  "dark": {
+   "file": "dd_decay-dark.svg",
+   "png": "dd_decay-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_decay.svg",
+  "png": "dd_decay.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "dd_logit": {
+  "alt": "left: binomial standard deviation falls towards 100 percent while the linear model assumes one constant spread; right: residuals of both fits",
+  "dark": {
+   "file": "dd_logit-dark.svg",
+   "png": "dd_logit-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_logit.svg",
+  "png": "dd_logit.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "effect": {
+  "alt": "three predicted effects against delay: match is flat at minus 5.6; delay falls to about minus 4.6 at 12 s; the perturbation term falls faster, to about minus 7.6",
+  "dark": {
+   "file": "effect-dark.svg",
+   "png": "effect-dark.png"
+  },
+  "dpi": 300,
+  "file": "effect.svg",
+  "png": "effect.png",
+  "script": "figs.py",
+  "wide": false
+ },
+ "fit": {
+  "alt": "observed correct rates for the 88 combinations with model 6's stepwise prediction; r-squared 0.515",
+  "dark": {
+   "file": "fit-dark.svg",
+   "png": "fit-dark.png"
+  },
+  "dpi": 300,
+  "file": "fit.svg",
+  "png": "fit.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "logit": {
+  "alt": "left: linear and logistic predictions agree closely; right: on the logit scale, a fixed change moves the rate less near 100 percent",
+  "dark": {
+   "file": "logit-dark.svg",
+   "png": "logit-dark.png"
+  },
+  "dpi": 300,
+  "file": "logit.svg",
+  "png": "logit.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "models": {
+  "alt": "table of the seven candidate models: which task parameters each includes, with its AIC and r-squared",
+  "caption": "",
+  "captions": [
+   "Model #1: a constant only (the null hypothesis).",
+   "Model #2 adds the odors and whether they match.",
+   "Model #3 adds delay duration (through the memory-decay transform).",
+   "Model #4 adds genotype, laser and the two perturbation timings as separate terms.",
+   "Model #5 adds the two interactions of genotype and laser with perturbation timing.",
+   "Model #6 keeps match, delay and the delay-perturbation interaction only: the lowest AIC.",
+   "Model #7 swaps in the baseline-perturbation interaction instead: much worse."
+  ],
+  "dark": {
+   "file": "models-dark.svg",
+   "png": "models-dark.png"
+  },
+  "dpi": 300,
+  "file": "models.svg",
+  "kind": "anim",
+  "png": "models.png",
+  "script": "figs.py",
+  "steps": 7,
+  "wide": true
+ },
+ "residuals": {
+  "alt": "residuals of model 6: spread is uneven and the lower tail is long, with a few combinations far below the fit",
+  "dark": {
+   "file": "residuals-dark.svg",
+   "png": "residuals-dark.png"
+  },
+  "dpi": 300,
+  "file": "residuals.svg",
+  "png": "residuals.png",
+  "script": "figs.py",
+  "wide": true
+ }
+}

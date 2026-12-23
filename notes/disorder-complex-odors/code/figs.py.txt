@@ -1,0 +1,394 @@
+"""Figures for the disorder-complex-odors note. Every panel comes from disorder.py (our re-implementation of the
+paper's analyses on the Hallem-Carlson data). Slow simulations are cached in figs/_sims.npz (delete to recompute)."""
+import os
+os.environ.setdefault("OMP_NUM_THREADS", "1"); os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+import sys
+from collections import defaultdict
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+from disorder import (absolute_rates, decoding_error, diffuse, distortion, divisive_norm, extended_z, gaussian_model,  # noqa: E402
+                      gaussian_sensing, hinge_error, kc_responses, kc_weights, load_hc, mixtures, normalize_columns,
+                      scrambled, sparse_sensor_model, structured_weights)
+from sciviz import notefig as K_  # noqa: E402
+
+K_.use(__file__)
+FIGS = Path(__file__).parent / "figs"
+R, SP, NAMES, REC = load_hc()
+A = absolute_rates(R, SP)
+G = divisive_norm(A)
+KS = list(range(1, 11))
+
+
+# ---- simulation jobs (module level so the pool can pickle them) -----------------------------------------
+def j_decode(a):
+    model, K, seed, n_mix = a
+    rng = np.random.default_rng(seed)
+    M = {"hc": R, "glom": G}.get(model)
+    if model == "scr": M = scrambled(R, rng)
+    if model == "gauss": M = gaussian_model(R, rng)
+    if model == "sparse": M = sparse_sensor_model(R, rng)
+    if model == "glomscr": M = scrambled(G, rng)
+    if model.startswith("f="): M = diffuse(R, float(model[2:]), rng)
+    if model.startswith("n="):
+        n = int(model[2:]); M = R[rng.choice(24, n, replace=False)]
+    return decoding_error(M, K, n_mix, rng)
+
+
+def j_theta(a):
+    kind, v, seed = a
+    rng = np.random.default_rng(seed)
+    if kind == "gauss":
+        return distortion(gaussian_sensing(v, rng), 25, 200, rng)[0]
+    if kind == "rec":
+        F, f = v
+        return distortion(normalize_columns(extended_z(A, F, 1000, rng, f=f)), 50, 200, rng)[0]
+    if kind == "comp":
+        return distortion(normalize_columns(extended_z(A, 2, 1000, rng)), v, 200, rng)[0]
+    if kind == "struct":
+        Rx = normalize_columns(extended_z(A, 2, 1000, rng, structure=v))
+        ev = np.linalg.eigvalsh(Rx @ Rx.T)
+        return distortion(Rx, 50, 200, rng)[0], float(ev.sum() ** 2 / (ev ** 2).sum())
+
+
+def j_class(a):
+    kind, P, n, noise, p, seed = a
+    rng = np.random.default_rng(seed)
+    Kc = 5 if kind in ("orn", "glom") else 25
+    X = mixtures(110, Kc, P, rng)
+    Y = np.maximum(R @ X + SP[:, None], 0); Gm = divisive_norm(Y)
+    lab = rng.choice([-1.0, 1.0], P)
+    if kind == "orn":
+        return hinge_error(Y.T / Y.max(), lab, C=1e3)
+    if kind == "glom":
+        return hinge_error(Gm.T / Gm.max(), lab, C=1e3)
+    W = kc_weights(2000, 24, rng)
+    if p < 1:
+        W = structured_weights(W, rng, 3, p)
+    Kr, ref = kc_responses(W, Gm)
+    sub = rng.choice(2000, n, replace=False)
+    if kind == "kc":
+        return hinge_error(Kr[sub].T, lab, C=1e3), float((Kr[sub] > 0).mean()), float((Kr[sub] > 0).sum(0).mean())
+    Yn = np.maximum(Y * (1 + noise * rng.standard_normal(Y.shape)), 0)
+    Kn, _ = kc_responses(W, divisive_norm(Yn), ref=ref)
+    return hinge_error(Kr[sub].T, lab, Kn[sub].T, lab, C=10.0)
+
+
+def avg(jobs, out, key):
+    d = defaultdict(list)
+    for j, o in zip(jobs, out):
+        d[key(j)].append(o)
+    return d
+
+
+def sims():
+    cache = FIGS / "_sims.npz"
+    if cache.exists():
+        return dict(np.load(cache, allow_pickle=True))
+    S = {}
+    with Pool(min(120, os.cpu_count() or 4)) as P:
+        # Fig. 2C: decoding error vs mixture complexity for the data and three comparison models
+        models = ["hc", "scr", "gauss", "sparse", "glom", "glomscr"]
+        J = [(m, K, 1000 * i + K, 300) for m in models for K in KS for i in range(1 if m in ("hc", "glom") else 6)]
+        d = avg(J, P.map(j_decode, J), lambda j: (j[0], j[1]))
+        for m in models:
+            S[f"dec_{m}"] = np.array([np.mean(d[(m, K)]) for K in KS])
+        # Fig. 2A: subsets of receptors
+        J = [(f"n={n}", K, 7000 + 31 * i + K, 150) for n in (6, 12, 18, 24) for K in range(1, 9) for i in range(6 if n < 24 else 1)]
+        d = avg(J, P.map(j_decode, J), lambda j: (j[0], j[1]))
+        S["sub"] = np.array([[np.mean(d[(f"n={n}", K)]) for K in range(1, 9)] for n in (6, 12, 18, 24)])
+        # Fig. 3B: diffuseness
+        FS = (0.05, 0.1, 0.2, 0.3, 0.5, 1.0)
+        J = [(f"f={f}", K, 9000 + 13 * i + K, 150) for f in FS for K in range(1, 9) for i in range(6)]
+        d = avg(J, P.map(j_decode, J), lambda j: (j[0], j[1]))
+        S["diff"] = np.array([[np.mean(d[(f"f={f}", K)]) for K in range(1, 9)] for f in FS])
+        # distortion theta: Gaussian benchmark, receptors x diffuseness, complexity, structure
+        GM = (110, 220, 440, 880, 1760)
+        J = [("gauss", M, 100 + s) for M in GM for s in range(8)]
+        d = avg(J, P.map(j_theta, J), lambda j: j[1])
+        S["th_gauss"] = np.array([np.mean(d[M]) for M in GM])
+        FR, FD = (1, 2, 3, 4, 6, 8), (1.0, 0.2, 0.05)
+        J = [("rec", (F, f), 300 + s) for F in FR for f in FD for s in range(8)]
+        d = avg(J, P.map(j_theta, J), lambda j: j[1])
+        S["th_rec"] = np.array([[np.mean(d[(F, f)]) for F in FR] for f in FD])
+        CP = (10, 25, 50, 75, 100)
+        J = [("comp", c, 500 + s) for c in CP for s in range(8)]
+        d = avg(J, P.map(j_theta, J), lambda j: j[1])
+        S["th_comp"] = np.array([np.mean(d[c]) for c in CP])
+        SF = (0.25, 0.5, 1, 2, 4, 8)
+        J = [("struct", v, 700 + s) for v in SF for s in range(12)]
+        d = avg(J, P.map(j_theta, J), lambda j: j[1])
+        S["th_struct"] = np.array([np.mean([x[0] for x in d[v]]) for v in SF])
+        S["pr_struct"] = np.array([np.mean([x[1] for x in d[v]]) for v in SF])
+        # classification: ORNs and glomeruli vs number of mixtures (Fig. 5)
+        PS = (10, 25, 50, 75, 100, 150, 230)
+        J = [(k, Pm, 0, 0, 1, 40 * s + Pm) for k in ("orn", "glom") for Pm in PS for s in range(10)]
+        d = avg(J, P.map(j_class, J), lambda j: (j[0], j[1]))
+        S["cl_orn"] = np.array([np.mean(d[("orn", Pm)]) for Pm in PS]); S["cl_glom"] = np.array([np.mean(d[("glom", Pm)]) for Pm in PS])
+        # Kenyon cells: error vs readout size (Fig. 6B, noiseless)
+        NS, PK = (10, 25, 50, 100, 150, 300), (50, 100, 230, 400)
+        J = [("kc", Pm, n, 0, 1, 11 * s + n + Pm) for Pm in PK for n in NS for s in range(8)]
+        d = avg(J, P.map(j_class, J), lambda j: (j[1], j[2]))
+        S["kc_err"] = np.array([[np.mean([x[0] for x in d[(Pm, n)]]) for n in NS] for Pm in PK])
+        S["kc_active"] = np.array(np.mean([x[1] for x in d[(230, 150)]])); S["kc_nactive"] = np.array(np.mean([x[2] for x in d[(230, 150)]]))
+        # noise x structure (Fig. 6D)
+        NN, NZ, PP = (150, 300, 600, 1200), (0.0, 0.01, 0.03), (1.0, 0.5, 0.25, 0.0)
+        J = [("kcn", 230, n, nz, p, 17 * s + n) for n in NN for nz in NZ for p in PP for s in range(12)]
+        d = avg(J, P.map(j_class, J), lambda j: (j[2], j[3], j[4]))
+        S["noise"] = np.array([[[np.mean(d[(n, nz, p)]) for n in NN] for p in PP] for nz in NZ])
+    # correlations between receptors: ORNs vs glomeruli
+    S["corr_orn"] = np.corrcoef(A); S["corr_glom"] = np.corrcoef(G)
+    # one histogram of distance ratios (Fig. 4A inset)
+    rng = np.random.default_rng(3)
+    S["ratios"] = distortion(normalize_columns(extended_z(A, 2, 1000, rng)), 50, 200, rng)[1]
+    np.savez_compressed(cache, **S)
+    return S
+
+
+S = sims()
+DIFF_FS = (0.05, 0.1, 0.2, 0.3, 0.5, 1.0)
+
+
+# ---- 1. the end-to-end model (step animation) -----------------------------------------------------------
+rng0 = np.random.default_rng(11)
+X1 = mixtures(110, 5, 1, rng0)[:, 0]
+Y1 = np.maximum(R @ X1 + SP, 0); G1 = divisive_norm(Y1[:, None])[:, 0]
+W1 = kc_weights(2000, 24, rng0)
+K1 = np.maximum(W1 @ (G1 - 0) - np.quantile(W1 @ G1, 0.85), 0)
+
+
+def pipeline():
+    fig, axs = K_.figure(wide=True, h=6.6, nrows=4, gridspec_kw=dict(height_ratios=[1, 1, 1, 1.15], hspace=1.35))
+    titles = ["odor: 5 of 110 molecules (sparse, high-dimensional)", "24 receptor types: every one responds (dense, compressed)",
+              "24 glomeruli: divisive normalization (decorrelated)", "2000 Kenyon cells: random expansion + threshold (sparse, high-dimensional)"]
+    data = [X1, Y1, G1, K1]
+    cols = [K_.ORANGE, K_.ACC, K_.BLUE, K_.ACC2]
+    for i, (ax, v, cl, t) in enumerate(zip(axs, data, cols, titles), 1):
+        bars = ax.bar(np.arange(len(v)), v, width=1.0 if len(v) > 200 else 0.8, color=cl, lw=0)
+        tt = ax.set_title(t, fontsize=13.5, loc="left")
+        ax.set_yticks([]); ax.spines["left"].set_visible(False); ax.set_xlim(-1, len(v))
+        ax.tick_params(labelsize=11)
+        K_.step(list(bars.patches) + [tt] + ax.get_xticklabels(), i)
+    return fig
+
+
+K_.themed("pipeline", pipeline, kind="anim", labels=False, wide=True,
+          alt="four bar charts: a sparse odor vector, dense receptor responses, normalized glomeruli, sparse Kenyon cells",
+          captions=["A natural odor contains a handful of the many possible molecules: a sparse vector.",
+                    "Each receptor binds many molecules: 24 numbers, all of them non-zero. The odor is compressed.",
+                    "The antennal lobe divides each glomerulus by the total activity: responses decorrelate.",
+                    "A random, expansive projection plus a threshold: about 15 % of 2000 Kenyon cells fire."])
+
+
+# ---- 2. response matrices: data, scrambled, Gaussian, sparse sensor (Fig. 2B) -----------------------------
+def matrices():
+    rng = np.random.default_rng(2)
+    mats = [(R, "Drosophila ORNs (Hallem-Carlson)"), (scrambled(R, rng), "scrambled"), (gaussian_model(R, rng), "Gaussian random"),
+            (sparse_sensor_model(R, rng), "sparse sensors (5 odorants each)")]
+    fig, axs = K_.figure(wide=True, h=5.6, nrows=2, ncols=2, gridspec_kw=dict(hspace=0.55))
+    vmax = np.quantile(np.abs(R), 0.98)
+    for ax, (M, t) in zip(axs.flat, mats):
+        im = ax.imshow(M, aspect="auto", cmap="RdBu_r", vmin=-vmax, vmax=vmax, interpolation="nearest")
+        ax.set_title(t); ax.set_xticks([0, 50, 100]); ax.set_yticks([0, 12, 23])
+    axs[1, 0].set_xlabel("odorant"); axs[1, 1].set_xlabel("odorant"); axs[0, 0].set_ylabel("receptor"); axs[1, 0].set_ylabel("receptor")
+    cb = fig.colorbar(im, ax=axs, shrink=0.8, pad=0.02); cb.set_label("spikes/s (net)")
+    return fig
+
+
+K_.themed("matrices", matrices, wide=True, alt="four 24 by 110 heat maps: the measured responses, a scrambled copy, a Gaussian random matrix and a sparse sensor matrix")
+
+
+# ---- 3. decoding (Fig. 2A, 2C) ---------------------------------------------------------------------------
+def decoding():
+    fig, (a, b) = K_.figure(wide=True, h=5.0, ncols=2)
+    a.plot(KS, S["dec_hc"], "o-", color=K_.ACC, label="Drosophila ORNs")
+    a.plot(KS, S["dec_scr"], "o--", color=K_.ACC, alpha=0.7, label="scrambled")
+    a.plot(KS, S["dec_gauss"], "s--", color=K_.INK, label="Gaussian random")
+    a.plot(KS, S["dec_sparse"], "^--", color=K_.GREY, label="sparse sensors")
+    a.set_xlabel("mixture complexity $K$"); a.set_ylabel("decoding error"); a.set_title("24 receptors, 110 odorants")
+    a.legend(fontsize=11, loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=2)
+    a.set_ylim(-0.03, 1.03)
+    cols = [K_.LIGHT, K_.GREY, K_.BLUE, K_.ACC]
+    for n, row, cl in zip((6, 12, 18, 24), S["sub"], cols):
+        b.plot(range(1, 9), row, "o-", color=cl, label=f"{n} receptors")
+    b.set_xlabel("mixture complexity $K$"); b.set_title("random subsets of receptors"); b.set_ylim(-0.03, 1.03)
+    b.legend(fontsize=11, loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=2)
+    return fig
+
+
+K_.themed("decoding", decoding, wide=True, alt="decoding error rises with mixture complexity; the data sit between the Gaussian model and the sparse-sensor model; more receptors help")
+
+
+# ---- 4. diffuseness (Fig. 3B) ----------------------------------------------------------------------------
+def diffuseness():
+    fig, (a, b) = K_.figure(wide=True, h=5.0, ncols=2, gridspec_kw=dict(width_ratios=[1.3, 1]))
+    cm = [K_.LIGHT, K_.GREY, K_.PURPLE, K_.BLUE, K_.ORANGE, K_.ACC]
+    for f, row, cl in zip(DIFF_FS, S["diff"], cm):
+        a.plot(range(1, 9), row, "o-", color=cl, label=f"keep {int(f * 100)} %")
+    a.set_xlabel("mixture complexity $K$"); a.set_ylabel("decoding error"); a.set_title("weak responses carry information")
+    a.legend(fontsize=10.5, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.24))
+    a.set_ylim(-0.03, 1.03)
+    for K, cl in ((3, K_.BLUE), (5, K_.ACC2)):
+        b.plot(DIFF_FS, S["diff"][:, K - 1], "o-", color=cl, label=f"$K={K}$")
+    b.set_xscale("log"); b.set_xlabel("diffuseness $f$ (fraction kept)"); b.set_title("error vs diffuseness"); b.legend(); b.set_ylim(-0.03, 1.03)
+    b.set_xticks([0.05, 0.1, 0.2, 0.5, 1.0], ["0.05", "0.1", "0.2", "0.5", "1"])
+    return fig
+
+
+K_.themed("diffuseness", diffuseness, wide=True, alt="keeping only the strongest responses makes decoding worse; most of the gain is reached by keeping 20-30 percent")
+
+
+# ---- 5. similarity: distortion theta (Fig. 4) --------------------------------------------------------------
+FR = np.array((1, 2, 3, 4, 6, 8)) * 24
+SF = (0.25, 0.5, 1, 2, 4, 8)
+
+
+def similarity():
+    fig, (a, b, c) = K_.figure(wide=True, h=4.9, ncols=3, gridspec_kw=dict(wspace=0.4))
+    for row, f, cl in zip(S["th_rec"], (1.0, 0.2, 0.05), (K_.ACC, K_.BLUE, K_.GREY)):
+        a.plot(FR, row, "o-", color=cl, label=f"diffuseness {f:g}")
+    a.set_xlabel("receptor types"); a.set_ylabel(r"distortion $\theta$"); a.set_title("more receptors")
+    a.legend(fontsize=10.5, loc="upper center", bbox_to_anchor=(0.5, -0.24))
+    b.hist(S["ratios"], bins=50, color=K_.ACC, alpha=0.85)
+    th = np.quantile(np.abs(S["ratios"] - 1), 0.95)
+    for x in (1 - th, 1 + th):
+        b.axvline(x, color=K_.ACC2, ls="--", lw=1.8)
+    b.set_xlabel(r"$\|R\Delta\vec x\|/\|\Delta\vec x\|$"); b.set_yticks([]); b.set_title(r"95 % within $1\pm\theta$")
+    c.plot(SF, S["th_struct"], "o-", color=K_.ACC2)
+    c.set_xscale("log", base=2); c.set_xlabel("structure factor"); c.set_title("add structure"); c.set_xticks(SF, [f"{v:g}" for v in SF])
+    return fig
+
+
+K_.themed("similarity", similarity, wide=True, alt="distortion falls as receptors are added, its definition from the histogram of distance ratios, and its rise with structure")
+
+
+# ---- 6. divisive normalization (Fig. 5 inset) ---------------------------------------------------------------
+def normalization():
+    fig, (a, b, c) = K_.figure(wide=True, h=4.7, ncols=3, gridspec_kw=dict(width_ratios=[1, 1, 1.15]))
+    for ax, Cm, t in ((a, S["corr_orn"], "receptors (ORNs)"), (b, S["corr_glom"], "glomeruli")):
+        ax.imshow(Cm, cmap="RdBu_r", vmin=-1, vmax=1); ax.set_title(t); ax.set_xticks([]); ax.set_yticks([])
+    off = ~np.eye(24, dtype=bool)
+    a.set_xlabel(f"mean correlation {S['corr_orn'][off].mean():.2f}"); b.set_xlabel(f"mean correlation {S['corr_glom'][off].mean():.2f}")
+    c.plot(KS, S["dec_hc"], "o-", color=K_.ACC, label="ORNs"); c.plot(KS, S["dec_glom"], "o-", color=K_.BLUE, label="glomeruli")
+    c.plot(KS, S["dec_glomscr"], "o--", color=K_.BLUE, alpha=0.6, label="glomeruli, scrambled")
+    c.set_xlabel("mixture complexity $K$"); c.set_ylabel("decoding error"); c.set_ylim(-0.03, 1.03)
+    c.legend(fontsize=10.5, loc="upper center", bbox_to_anchor=(0.5, -0.24))
+    c.set_title("decoding after normalization")
+    return fig
+
+
+K_.themed("normalization", normalization, wide=True, alt="correlation matrices of receptors and glomeruli, and decoding error for both")
+
+
+# ---- 7. classification (Figs. 5 and 6) ------------------------------------------------------------------------
+PS = (10, 25, 50, 75, 100, 150, 230)
+NS = (10, 25, 50, 100, 150, 300)
+NN = (150, 300, 600, 1200)
+
+
+def classification():
+    fig, (a, b, c) = K_.figure(wide=True, h=5.0, ncols=3, gridspec_kw=dict(wspace=0.35))
+    a.plot(PS, S["cl_orn"], "o-", color=K_.ACC, label="24 ORNs"); a.plot(PS, S["cl_glom"], "o-", color=K_.BLUE, label="24 glomeruli")
+    a.axhline(0.5, color=K_.LIGHT, ls="--"); a.set_xlabel("mixtures to classify"); a.set_ylabel("classification error")
+    a.legend(fontsize=11, loc="upper center", bbox_to_anchor=(0.5, -0.24))
+    a.set_title("low dimension: fails"); a.set_ylim(-0.02, 0.55)
+    for row, Pm, cl in zip(S["kc_err"], (50, 100, 230, 400), (K_.LIGHT, K_.GREY, K_.ACC2, K_.INK)):
+        b.plot(NS, row, "o-", color=cl, label=f"{Pm} mixtures")
+    b.set_xscale("log"); b.set_xticks((10, 30, 100, 300), ["10", "30", "100", "300"]); b.minorticks_off(); b.set_xlabel("Kenyon cells in the readout"); b.set_title("expanded: succeeds"); b.set_ylim(-0.02, 0.55)
+    b.legend(fontsize=10.5, loc="upper right")
+    for nz, ls in zip((0.0, 0.01, 0.03), ("-", "--", ":")):
+        i = (0.0, 0.01, 0.03).index(nz)
+        c.plot(NN, S["noise"][i][0], ls, color=K_.ACC, marker="o", label=f"random, noise {nz:g}")
+        c.plot(NN, S["noise"][i][3], ls, color=K_.ORANGE, marker="s", label=f"structured, noise {nz:g}")
+    c.set_xscale("log"); c.set_xticks(NN, [str(n) for n in NN]); c.minorticks_off(); c.set_xlabel("Kenyon cells in the readout"); c.set_title("noise and structure")
+    c.legend(fontsize=9.5, loc="upper right")
+    c.set_ylim(-0.005, 0.2)
+    return fig
+
+
+K_.themed("classification", classification, wide=True, alt="ORN and glomerular readouts approach chance; Kenyon cell readouts classify hundreds of mixtures; structured wiring loses more under noise")
+
+
+# ---- 8. random vs structured wiring (step animation) ------------------------------------------------------------
+def wiring():
+    rng = np.random.default_rng(4)
+    W = kc_weights(60, 24, rng)
+    Sb = structured_weights(W, rng, 3, 0.0)
+    gk = np.arange(60) * 3 // 60; gg = np.arange(24) * 3 // 24
+    Sblock = np.zeros_like(W)                     # the same structured matrix before its rows and columns are permuted
+    for k in range(60):
+        w = W[k][W[k] > 0]; pref = np.flatnonzero(gg == gk[k]); Sblock[k, rng.choice(pref, len(w), replace=False)] = w
+    fig, axs = K_.figure(wide=True, h=4.0, ncols=4, gridspec_kw=dict(width_ratios=[1, 1, 1, 1.3], wspace=0.5))
+    t = [("random", W), ("structured (3 groups)", Sblock), ("structured, permuted", Sb)]
+    for i, (ax, (tt, M)) in enumerate(zip(axs[:3], t), 1):
+        im = ax.imshow(M, aspect="auto", cmap="magma", interpolation="nearest")
+        ax.set_title(tt, fontsize=13); ax.set_xlabel("glomerulus"); ax.set_xticks([]); ax.set_yticks([])
+        K_.step([im, ax.title], i)
+    axs[0].set_ylabel("Kenyon cell")
+    sv_r = np.linalg.svd(W, compute_uv=False); sv_s = np.linalg.svd(Sb, compute_uv=False)
+    l1, = axs[3].plot(sv_r / sv_r.sum(), "o-", color=K_.ACC, ms=5, label="random")
+    l2, = axs[3].plot(sv_s / sv_s.sum(), "s-", color=K_.ORANGE, ms=5, label="structured")
+    axs[3].set_xlabel("rank of singular value"); axs[3].legend(fontsize=11); axs[3].set_title("power in few directions", fontsize=13)
+    K_.step([l1, l2, axs[3].title], 4)
+    return fig
+
+
+K_.themed("wiring", wiring, kind="anim", labels=False, wide=True,
+          alt="three connectivity matrices (random, block structured, block structured then permuted) and their singular value spectra",
+          captions=["Random wiring: each Kenyon cell samples 8 glomeruli at random.",
+                    "Structured: Kenyon cells in group g sample only glomeruli in group g (same weights per cell).",
+                    "Permute rows and columns: the structure is hidden, but it is still there.",
+                    "The structured matrix puts more of its power into a few directions (larger leading singular values)."])
+
+# ---- 9. still for the widget ----------------------------------------------------------------------------------------
+from math import comb  # noqa: E402
+
+
+def cover_frac(P, N):
+    return min(1.0, 2 * sum(comb(P - 1, k) for k in range(min(N, P))) / 2 ** P)
+
+
+def widget_still():
+    fig, ax = K_.figure(h=3.8)
+    Pg = np.arange(1, 400)
+    for N, cl in ((24, K_.ACC), (150, K_.ACC2)):
+        ax.plot(Pg, [cover_frac(int(p), N) for p in Pg], color=cl, label=f"$N={N}$")
+    ax.axvline(230, color=K_.GREY, ls="--"); ax.set_xlabel("patterns $P$"); ax.set_ylabel("fraction separable"); ax.legend()
+    return fig
+
+
+K_.themed("cover_play", widget_still, kind="still")
+
+import figs_deep  # noqa: E402
+DEEP = figs_deep.run(K_, S)
+
+# ---- numbers quoted in the text ----------------------------------------------------------------------------------------
+off = ~np.eye(24, dtype=bool)
+K_.numbers(deep=DEEP,
+           sizes=dict(receptors=24, odorants=110, kc=2000, claws=8, sparsity=15, mixtures=230, components=25, failure_mse=0.01),
+           dec_success_K5=dict(hc=round(1 - float(S["dec_hc"][4]), 2), scr=round(1 - float(S["dec_scr"][4]), 2),
+                               gauss=round(1 - float(S["dec_gauss"][4]), 2), sparse=round(1 - float(S["dec_sparse"][4]), 2)),
+           glom_success_K7=round(1 - float(S["dec_glom"][6]), 2), orn_success_K7=round(1 - float(S["dec_hc"][6]), 2),
+           diff_K5={f"{f:g}": round(float(v), 2) for f, v in zip(DIFF_FS, S["diff"][:, 4])},
+           theta_rec={int(n): round(float(v), 3) for n, v in zip(FR, S["th_rec"][0])},
+           theta_struct={f"{v:g}": round(float(t), 3) for v, t in zip(SF, S["th_struct"])},
+           pr_struct={f"{v:g}": round(float(t), 1) for v, t in zip(SF, S["pr_struct"])},
+           theta_comp={c: round(float(v), 3) for c, v in zip((10, 25, 50, 75, 100), S["th_comp"])},
+           corr=dict(orn=round(float(S["corr_orn"][off].mean()), 2), glom=round(float(S["corr_glom"][off].mean()), 2)),
+           cl_230=dict(orn=round(float(S["cl_orn"][-1]), 2), glom=round(float(S["cl_glom"][-1]), 2)),
+           kc_230=[round(float(v), 3) for v in S["kc_err"][2]], kc_active=round(float(S["kc_active"]) * 100, 1),
+           kc_nactive=round(float(S["kc_nactive"]), 1),
+           noise={f"{nz:g}": dict(random=[round(float(v), 3) for v in S["noise"][i][0]], structured=[round(float(v), 3) for v in S["noise"][i][3]])
+                  for i, nz in enumerate((0.0, 0.01, 0.03))},
+           mixtures_le5_millions=round(sum(comb(110, k) for k in range(1, 6)) / 1e6),
+           percent=dict(dec_k5=[round(100 * (1 - float(S[f"dec_{m}"][4]))) for m in ("hc", "scr", "gauss", "sparse")],
+                        glom_k7=round(100 * (1 - float(S["dec_glom"][6]))), orn_k7=round(100 * (1 - float(S["dec_hc"][6]))),
+                        cs_gauss_k5_m24=round(100 * DEEP["cs"]["success"][24][4]), quantile=95,
+                        cs_table={M: [round(100 * v) for v in DEEP["cs"]["success"][M]] for M in (12, 24, 48)},
+                        dec_k5_2dp=[round(100 * round(1 - float(S[f"dec_{m}"][4]), 2)) for m in ("hc", "scr", "gauss", "sparse")]),
+           sizes_used=dict(receptors=[24, 48, 72, 96, 144, 192], readout=[10, 25, 50, 100, 150, 300, 600, 1200], mixtures=[50, 100, 230, 400],
+                           structure=[0.25, 0.5, 1, 2, 4, 8]),
+           paper_counts=[300, 500, 1000])  # receptor-type counts quoted from the paper's introduction

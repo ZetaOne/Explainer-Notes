@@ -1,0 +1,259 @@
+"""Re-implementation of the analyses in Krishnamurthy, Hermundstad, Mora, Walczak & Balasubramanian (2022),
+"Disorder and the neural representation of complex odors", Front. Comput. Neurosci. 16:917786, and its Supplement.
+
+Data: Hallem & Carlson (2006) Table S1 (24 Drosophila ORN types x 110 odorants, net responses in spikes/s, plus the
+spontaneous rates), copied from the user's local copy of the supplement into data/ (see data/SOURCE.md).
+
+Where the paper leaves a choice open we state ours in the docstring of the function that makes it.
+"""
+from __future__ import annotations
+
+import csv
+from pathlib import Path
+
+import numpy as np
+from scipy.optimize import linprog
+
+DATA = Path(__file__).resolve().parent / "data" / "hallem_carlson_2006_tableS1.csv"   # see data/SOURCE.md
+
+
+# ---- data -------------------------------------------------------------------------------------------
+def load_hc():
+    """(R_net [24 x 110], spontaneous [24], odorant names, receptor names)"""
+    rows = list(csv.reader(open(DATA)))
+    rec = rows[0][1:]
+    body = rows[1:]
+    names = [r[0] for r in body[:-1]]
+    R = np.array([[float(v) for v in r[1:]] for r in body[:-1]]).T          # receptors x odorants
+    spont = np.array([float(v) for v in body[-1][1:]])
+    return R, spont, names, rec
+
+
+def absolute_rates(R, spont):
+    """firing rates = net response + spontaneous rate, floored at 0 (rates cannot be negative)"""
+    return np.maximum(R + spont[:, None], 0.0)
+
+
+# ---- stage 1: decoding sparse mixtures (Section 2.1, Supplement IIIA/D) ----------------------------------
+def mixtures(n_odor, K, n, rng, hi=2.0):
+    """n composition vectors with K non-zero entries, uniform on (0, hi)"""
+    X = np.zeros((n_odor, n))
+    for j in range(n):
+        idx = rng.choice(n_odor, K, replace=False)
+        X[idx, j] = rng.uniform(0, hi, K)
+    return X
+
+
+def l1_decode(R, y):
+    """basis pursuit: min ||x||_1 subject to R x = y (the paper used IRLS for the same problem)"""
+    m, n = R.shape
+    res = linprog(np.ones(2 * n), A_eq=np.hstack([R, -R]), b_eq=y, bounds=(0, None), method="highs")
+    if res.status != 0:
+        return np.full(n, np.nan)
+    return res.x[:n] - res.x[n:]
+
+
+def decoding_error(R, K, n_mix, rng, tol=0.01):
+    """fraction of K-sparse mixtures whose decoded composition has mean squared error > tol (the paper's criterion)"""
+    X = mixtures(R.shape[1], K, n_mix, rng)
+    fail = 0
+    for j in range(n_mix):
+        xh = l1_decode(R, R @ X[:, j])
+        if not np.all(np.isfinite(xh)) or np.mean((xh - X[:, j]) ** 2) > tol:
+            fail += 1
+    return fail / n_mix
+
+
+def scrambled(R, rng):
+    """same distribution of responses, no receptor- or odor-specific structure"""
+    return rng.permutation(R.ravel()).reshape(R.shape)
+
+
+def gaussian_model(R, rng):
+    """iid Gaussian with the data's overall mean and variance"""
+    return rng.normal(R.mean(), R.std(), R.shape)
+
+
+def sparse_sensor_model(R, rng, k=5):
+    """each receptor responds, with one common strength, to k random odorants. Our choice of strength:
+    the value that keeps each receptor's total squared response equal to the data's average"""
+    s = np.sqrt((R ** 2).sum(1).mean() / k)
+    M = np.zeros_like(R)
+    for i in range(R.shape[0]):
+        M[i, rng.choice(R.shape[1], k, replace=False)] = s
+    return M
+
+
+def diffuse(R, f, rng):
+    """keep the largest fraction f of responses (by magnitude), zero the rest, then scramble odor labels per receptor"""
+    a = np.abs(R).ravel()
+    thr = np.quantile(a, 1 - f) if f < 1 else -1
+    M = np.where(np.abs(R) > thr, R, 0.0)
+    return np.array([rng.permutation(row) for row in M])
+
+
+# ---- stage 2: divisive normalization in the antennal lobe (Supplement IIIE, eq. 2) ----------------------
+RMAX, SIGMA, M_INH, EXP = 165.0, 10.5, 0.05, 1.5
+
+
+def divisive_norm(Rabs, m=M_INH, a=EXP):
+    """Olsen-Wilson normalization of each odor's ORN vector (columns): R2_i = Rmax R1_i^a / (sigma^a + R1_i^a + (m sum R1)^a)"""
+    S = Rabs.sum(0, keepdims=True)
+    return RMAX * Rabs ** a / (SIGMA ** a + Rabs ** a + (m * S) ** a)
+
+
+# ---- similarity: the distortion theta (Section 2.2, eq. 1; Supplement IIIB/C) ---------------------------
+def normalize_columns(R):
+    Rc = R - R.mean(0, keepdims=True)
+    n = np.linalg.norm(Rc, axis=0, keepdims=True)
+    return Rc / np.where(n > 0, n, 1)
+
+
+def distortion(R, K, n_vec, rng, q=0.95):
+    """theta such that 95 % of pairwise distance ratios ||R dx|| / ||dx|| lie within 1 +- theta"""
+    X = mixtures(R.shape[1], K, n_vec, rng)
+    Y = R @ X
+    i, j = np.triu_indices(n_vec, 1)
+    dx = np.linalg.norm(X[:, i] - X[:, j], axis=0)
+    dy = np.linalg.norm(Y[:, i] - Y[:, j], axis=0)
+    return float(np.quantile(np.abs(dy / dx - 1), q)), dy / dx
+
+
+def gaussian_sensing(n_in, rng, ratio=24 / 110):
+    """N x M Gaussian matrix, entries N(0, 1/N), N/M fixed (Supplement IIIB)"""
+    N = max(1, int(round(ratio * n_in)))
+    return rng.normal(0, 1 / np.sqrt(N), (N, n_in))
+
+
+def log_stats(Rabs):
+    """mean and receptor-receptor covariance of log rates (rates floored at 1 spike/s before the log)"""
+    L = np.log(np.maximum(Rabs, 1.0))
+    return L.mean(1), np.cov(L), L
+
+
+def fit_falloff(ev):
+    """fit alpha + beta exp(-gamma r) to sorted eigenvalues against normalised rank r in [0, 1]"""
+    from scipy.optimize import curve_fit
+    r = np.linspace(0, 1, len(ev))
+    p, _ = curve_fit(lambda r, a, b, g: a + b * np.exp(-g * r), r, ev, p0=(ev[-1], ev[0], 5.0), maxfev=20000)
+    return p
+
+
+def extended_matrix(mu, C, F, n_odor, rng, structure=1.0, f=1.0, rmax=None):
+    """Supplement IIIC: F x n_rec receptors from a randomly rotated block-diagonal log-rate covariance; optional
+    structure factor (scales the eigenvalue fall-off rate, total variance kept); exponentiate; clip outliers at rmax;
+    keep the largest fraction f of responses."""
+    n = len(mu)
+    Cb = np.kron(np.eye(F), C)
+    ev, V = np.linalg.eigh(Cb)
+    order = np.argsort(ev)[::-1]; ev, V = ev[order], V[:, order]
+    if structure != 1.0:
+        a, b, g = fit_falloff(ev)
+        r = np.linspace(0, 1, len(ev))
+        new = np.maximum(a + b * np.exp(-structure * g * r), 1e-6)
+        ev = new * ev.sum() / new.sum()
+    Q, _ = np.linalg.qr(rng.normal(size=(F * n, F * n)))
+    Cr = Q @ (V * ev) @ V.T @ Q.T
+    L = rng.multivariate_normal(np.tile(mu, F), (Cr + Cr.T) / 2, size=n_odor).T
+    Rx = np.exp(L)
+    if rmax is not None:
+        Rx = np.minimum(Rx, rmax)
+    if f < 1:
+        thr = np.quantile(Rx, 1 - f)
+        Rx = np.where(Rx > thr, Rx, 0.0)
+    return Rx
+
+
+# ---- stage 3: Kenyon cells and linear classification (Sections 2.3-2.4, Supplement IIIF-H) ----------------
+def hinge_error(Xtr, ytr, Xte=None, yte=None, C=10.0):
+    """Linear soft-margin classifier as a linear program (an L1-norm SVM, standing in for the paper's linear SVM):
+    min ||w||_1 + C sum xi  s.t.  y_i (w.x_i + b) >= 1 - xi_i, xi >= 0.  The weight penalty gives a margin, so a
+    boundary learned on noiseless responses tolerates some noise. Returns the error on (Xte, yte), or the training error.
+    X: samples x features."""
+    P, d = Xtr.shape
+    c = np.r_[np.ones(2 * d), 0.0, C * np.ones(P)]
+    yX = ytr[:, None] * Xtr
+    A = -np.hstack([yX, -yX, ytr[:, None], np.eye(P)])
+    bounds = [(0, None)] * (2 * d) + [(None, None)] + [(0, None)] * P
+    res = linprog(c, A_ub=A, b_ub=-np.ones(P), bounds=bounds, method="highs")
+    w, b = res.x[:d] - res.x[d:2 * d], res.x[2 * d]
+    Xe, ye = (Xtr, ytr) if Xte is None else (Xte, yte)
+    return float(np.mean(np.sign(Xe @ w + b) != ye))
+
+
+def kc_weights(n_kc, n_glom, rng, claws=8):
+    """each Kenyon cell: 8 random glomeruli, weights uniform on (0, 1)"""
+    W = np.zeros((n_kc, n_glom))
+    for k in range(n_kc):
+        W[k, rng.choice(n_glom, claws, replace=False)] = rng.uniform(0, 1, claws)
+    return W
+
+
+def structured_weights(W, rng, groups=3, p=0.0):
+    """Supplement IIIH: reorder each Kenyon cell's inputs so cell group g samples glomerulus group g (block diagonal,
+    same weights per cell); with probability p a connection may go to any glomerulus; then permute rows and columns."""
+    n_kc, n_glom = W.shape
+    gk = np.arange(n_kc) * groups // n_kc
+    gg = np.arange(n_glom) * groups // n_glom
+    S = np.zeros_like(W)
+    for k in range(n_kc):
+        w = W[k][W[k] > 0]
+        pref = np.flatnonzero(gg == gk[k]); allg = np.arange(n_glom)
+        chosen = []
+        for _ in range(len(w)):
+            pool = allg if rng.random() < p else pref
+            pool = np.setdiff1d(pool, chosen) if len(np.setdiff1d(pool, chosen)) else np.setdiff1d(allg, chosen)
+            chosen.append(rng.choice(pool))
+        S[k, chosen] = w
+    return S[rng.permutation(n_kc)][:, rng.permutation(n_glom)]
+
+
+def kc_responses(W, G, sparsity=0.15, ref=None):
+    """h = W (g - <mu, g> mu), mu = unit mean glomerular vector; global threshold so that `sparsity` of all
+    (cell, odor) responses are active; rescale to a 5 Hz maximum. ref: (mu, threshold, scale) to reuse."""
+    if ref is None:
+        mu = G.mean(1); mu = mu / np.linalg.norm(mu)
+    else:
+        mu = ref[0]
+    H = W @ (G - mu[:, None] * (mu @ G)[None, :])
+    if ref is None:
+        thr = np.quantile(H, 1 - sparsity)
+        A = np.maximum(H - thr, 0)
+        sc = 5.0 / A.max()
+        ref = (mu, thr, sc)
+    A = np.maximum(H - ref[1], 0) * ref[2]
+    return A, ref
+
+
+def pipeline(Rnet, spont, X, noise=0.0, rng=None, orn_scale=None):
+    """ORN rates for mixtures (linear in composition, plus spontaneous), optional Gaussian noise with SD = noise x
+    each receptor's response SD over the ensemble (our reading of the paper's sigma = 0.1, 0.3), then divisive
+    normalization -> glomerular responses (glomeruli x mixtures)."""
+    Y = np.maximum(Rnet @ X + spont[:, None], 0)
+    if noise:
+        sd = orn_scale if orn_scale is not None else Y.std(1, keepdims=True)
+        Y = np.maximum(Y + noise * sd * rng.standard_normal(Y.shape), 0)
+    return Y, divisive_norm(Y)
+
+
+def zscored_log_model(Rabs):
+    """Supplement IIIC / Fig. 8: per-odor z-scored log rates are close to a multivariate Gaussian.
+    Returns (mean, covariance) of the z-scored log rates and the per-odor (mean, sd) pairs used to undo the z-score."""
+    L = np.log(np.maximum(Rabs, 1.0))
+    m, s = L.mean(0), L.std(0)
+    Z = (L - m) / s
+    return Z.mean(1), np.cov(Z), m, s
+
+
+def extended_z(Rabs, F, n_odor, rng, structure=1.0, f=1.0):
+    """extended response matrix (F x 24 receptors, n_odor odorants): sample z-scored log rates from the randomly
+    rotated, block-replicated covariance (optionally with the eigenvalue fall-off sharpened by `structure`), restore a
+    per-odor mean and sd drawn from the data, exponentiate, clip at the data's maximum, keep the largest fraction f."""
+    muz, Cz, m, s = zscored_log_model(Rabs)
+    Lz = np.log(extended_matrix(muz, Cz, F, n_odor, rng, structure=structure))
+    k = rng.integers(0, len(m), n_odor)
+    Rx = np.minimum(np.exp(Lz * s[k][None, :] + m[k][None, :]), Rabs.max())
+    if f < 1:
+        thr = np.quantile(Rx, 1 - f)
+        Rx = np.where(Rx > thr, Rx, 0.0)
+    return Rx

@@ -1,0 +1,187 @@
+{
+ "ceiling": {
+  "alt": "left: proportions near 100 percent with a straight-line fit that exceeds 1 and a logistic fit that bends; right: the binomial standard deviation falls to zero as p approaches 1",
+  "dark": {
+   "file": "ceiling-dark.svg",
+   "png": "ceiling-dark.png"
+  },
+  "dpi": 300,
+  "file": "ceiling.svg",
+  "png": "ceiling.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "comparison": {
+  "alt": "deviance, AIC and BIC across six nested models; AIC is lowest for the model with match, decay and the laser-by-decay interaction",
+  "dark": {
+   "file": "comparison-dark.svg",
+   "png": "comparison-dark.png"
+  },
+  "dpi": 300,
+  "file": "comparison.svg",
+  "png": "comparison.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "dd_expfam": {
+  "alt": "left: cumulant functions b(theta) for three families; right: their variance functions against the mean",
+  "dark": {
+   "file": "dd_expfam-dark.svg",
+   "png": "dd_expfam-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_expfam.svg",
+  "png": "dd_expfam.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "dd_lrt": {
+  "alt": "histogram of simulated deviance differences under the null hypothesis, matching a chi-squared density with one degree of freedom",
+  "dark": {
+   "file": "dd_lrt-dark.svg",
+   "png": "dd_lrt-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_lrt.svg",
+  "png": "dd_lrt.png",
+  "script": "figs.py",
+  "wide": false
+ },
+ "dd_newton": {
+  "alt": "negative log-likelihood with successive quadratic approximations; each Newton step moves to the minimum of the current quadratic",
+  "dark": {
+   "file": "dd_newton-dark.svg",
+   "png": "dd_newton-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_newton.svg",
+  "png": "dd_newton.png",
+  "script": "figs.py",
+  "wide": false
+ },
+ "dd_pointproc": {
+  "alt": "left: fitted firing rate over time with spike times; right: a Kolmogorov-Smirnov plot of rescaled intervals inside the 95 percent band",
+  "dark": {
+   "file": "dd_pointproc-dark.svg",
+   "png": "dd_pointproc-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_pointproc.svg",
+  "png": "dd_pointproc.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "dd_resampling": {
+  "alt": "left: bootstrap distribution of a coefficient with its percentile interval and the Wald normal curve; right: permutation null distribution far from the observed value",
+  "dark": {
+   "file": "dd_resampling-dark.svg",
+   "png": "dd_resampling-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_resampling.svg",
+  "png": "dd_resampling.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "design": {
+  "alt": "left: a few rows of a design matrix with dummy and interaction columns; right: the interaction coefficient changes with centring only when the main effect is missing",
+  "dark": {
+   "file": "design-dark.svg",
+   "png": "design-dark.png"
+  },
+  "dpi": 300,
+  "file": "design.svg",
+  "png": "design.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "families": {
+  "alt": "four scatter plots of observations against their mean, with a band of one standard deviation that is constant, peaked, widening and fanning",
+  "dark": {
+   "file": "families-dark.svg",
+   "png": "families-dark.png"
+  },
+  "dpi": 300,
+  "file": "families.svg",
+  "png": "families.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "irls": {
+  "alt": "data points of correct rate against delay; successive logistic curves from IRLS iterations approach the data",
+  "caption": "",
+  "captions": [
+   "Correct rate at each delay (non-match, laser off; 60 trials per point).",
+   "IRLS iteration 1: one weighted least-squares solve.",
+   "IRLS iteration 2: one weighted least-squares solve.",
+   "IRLS iteration 3: one weighted least-squares solve.",
+   "IRLS iteration 4: one weighted least-squares solve.",
+   "By iteration 5 the estimates change only in the third decimal place; the fit has converged to plotting accuracy."
+  ],
+  "dark": {
+   "file": "irls-dark.svg",
+   "png": "irls-dark.png"
+  },
+  "dpi": 300,
+  "file": "irls.svg",
+  "kind": "anim",
+  "png": "irls.png",
+  "script": "figs.py",
+  "steps": 6,
+  "wide": false
+ },
+ "logistic": {
+  "alt": "left: correct rate against delay for four conditions with fitted logistic curves; right: estimated coefficients with confidence intervals and the true values",
+  "dark": {
+   "file": "logistic-dark.svg",
+   "png": "logistic-dark.png"
+  },
+  "dpi": 300,
+  "file": "logistic.svg",
+  "png": "logistic.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "logit_play": {
+  "dark": {
+   "png": "logit_play-dark.png"
+  },
+  "dpi": 300,
+  "kind": "widget-still",
+  "png": "logit_play.png",
+  "script": "figs.py"
+ },
+ "pipeline": {
+  "alt": "four panels: a straight linear predictor, the logistic inverse link, the resulting probability curve, and 0/1 outcomes",
+  "caption": "",
+  "captions": [
+   "The linear predictor is a straight line in the covariates.",
+   "The inverse link maps any real number into the allowed range of the mean, here (0, 1).",
+   "Composed, they give the mean response: the probability of a correct trial falls with delay.",
+   "Each trial is a Bernoulli draw from that probability: the data are 0s and 1s, not rates."
+  ],
+  "dark": {
+   "file": "pipeline-dark.svg",
+   "png": "pipeline-dark.png"
+  },
+  "dpi": 300,
+  "file": "pipeline.svg",
+  "kind": "anim",
+  "png": "pipeline.png",
+  "script": "figs.py",
+  "steps": 4,
+  "wide": true
+ },
+ "spikeglm": {
+  "alt": "estimated stimulus and spike-history filters overlaid on the true filters, with two-standard-error bands",
+  "dark": {
+   "file": "spikeglm-dark.svg",
+   "png": "spikeglm-dark.png"
+  },
+  "dpi": 300,
+  "file": "spikeglm.svg",
+  "png": "spikeglm.png",
+  "script": "figs.py",
+  "wide": true
+ }
+}

@@ -1,0 +1,78 @@
+/* deck.css -- slide decks with stacks (notesbuild deck). Uses the note's theme variables. */
+html, body.deck-body { height: 100%; overflow: hidden }
+body.deck-body { font-size: clamp(15px, 1.15vw + 0.55vh, 24px) }
+.deck { position: fixed; inset: 48px 0 0 0; overflow: hidden }
+.stack, .slide { position: absolute; inset: 0 }
+.slide { transition: transform .45s cubic-bezier(.4, .1, .2, 1), opacity .45s; overflow-y: auto; overflow-x: hidden;
+  display: flex; flex-direction: column; justify-content: safe center }
+.slide .inner { width: min(92vw, 70em); margin: 0 auto; padding: 1.2em 1.5em 3.4em; box-sizing: border-box }
+.slide.off { opacity: 0; pointer-events: none }
+.slide.off * { pointer-events: none }
+@media (prefers-reduced-motion: reduce) { .slide { transition: none } }
+.slide h1 { font-size: 2.1em; line-height: 1.15; margin: .2em 0 .35em }
+.slide h2 { font-size: 1.45em; margin: 0 0 .6em; padding-bottom: .25em; border-bottom: 2px solid var(--line) }
+.slide.title .inner, .slide.chapter .inner { text-align: center }
+.slide.title .goals, .slide.chapter .goals { text-align: left; display: inline-block }
+.slide .eyebrow { display: inline-block; font-size: .8em; letter-spacing: .15em; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: .1em .8em }
+.slide.chapter h1 { font-size: 2.4em }
+.slide .sub { font-size: 1.2em; color: var(--muted); margin: 0 0 .6em }
+.slide .meta { color: var(--muted); margin-bottom: 1em }
+.slide .hint { color: var(--muted); font-size: .8em; margin-top: 2em }
+.slide p, .slide li { line-height: 1.45 }
+.slide figure { margin: .6em auto }
+.slide figure img, .slide figure svg { max-height: 58vh; width: auto; max-width: 100%; display: block; margin: 0 auto }
+.slide figure.anim svg { max-height: 54vh }
+.slide figcaption { font-size: .78em }
+.slide .figtools { display: none }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6em; align-items: center }
+.cols > div > :first-child { margin-top: 0 }
+@media (max-width: 760px) { .cols { grid-template-columns: 1fr } }
+.slide .notes { display: none }
+body.show-notes .slide .notes { display: block; position: absolute; left: 0; right: 0; bottom: 0; max-height: 30%; overflow: auto;
+  background: var(--bar); border-top: 2px solid var(--accent); padding: .5em 1.5em; font-size: .8em }
+/* navigation */
+.deck-nav { position: fixed; right: 14px; bottom: 12px; display: grid; grid-template: ". u ." ". . ." "l d r" / 2.2em 2.2em 2.2em; gap: 2px; z-index: 40 }
+.deck-nav button { width: 2.2em; height: 2.2em; border-radius: 50%; border: 1px solid var(--line); background: var(--bar); color: var(--fg);
+  cursor: pointer; font-size: .7em; padding: 0 }
+.deck-nav button:disabled { opacity: .25; cursor: default }
+.deck-nav [data-go=up] { grid-area: u } .deck-nav [data-go=left] { grid-area: l } .deck-nav [data-go=down] { grid-area: d } .deck-nav [data-go=right] { grid-area: r }
+.deck-map { position: fixed; left: 50%; transform: translateX(-50%); bottom: 10px; display: flex; gap: 6px; align-items: flex-start; z-index: 40 }
+.deck-map .col { display: flex; flex-direction: column; gap: 3px }
+.deck-map i { display: block; width: 9px; height: 9px; border-radius: 2px; background: var(--line); cursor: pointer }
+.deck-map i.on { background: var(--accent) }
+.deck-map .col.cur i:not(.on) { background: var(--muted); opacity: .55 }
+.deck-num { position: fixed; left: 14px; bottom: 12px; color: var(--muted); font-size: .7em; z-index: 40 }
+.progress.deck-prog { position: fixed; top: 48px }
+/* overview */
+body.overview .deck { overflow: auto }
+body.overview .stack { position: static }
+body.overview .deck { display: flex; gap: 14px; padding: 18px; inset: 48px 0 0 0; align-items: flex-start }
+body.overview .stack { display: flex; flex-direction: column; gap: 10px; flex: 0 0 auto }
+body.overview .slide { position: relative; inset: auto; transform: none !important; opacity: 1; width: 22vw; height: 13vw; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 6px; cursor: pointer; transition: none; justify-content: flex-start }
+body.overview .slide * { pointer-events: none }
+body.overview .slide .inner { transform: scale(.28); transform-origin: top left; width: 357% }
+body.overview .slide.cur { outline: 3px solid var(--accent) }
+body.overview .deck-map, body.overview .deck-nav { display: none }
+.keys { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0, 0, 0, .45); z-index: 80 }
+.keys.open { display: grid }
+.keys > div { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 1em 1.6em; font-size: .85em }
+.keys kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 .35em; font-family: inherit }
+@media print {
+  html, body.deck-body { height: auto; overflow: visible }
+  .deck { position: static } .stack { position: static } .bar { display: none }
+  .slide { position: relative; inset: auto; transform: none !important; opacity: 1 !important; height: auto; min-height: 100vh;
+    break-after: page; overflow: visible }
+}
+/* light/dark figure pairs: keep only the one matching the theme (the rule above would show both) */
+.slide figure img.th-dark { display: none }
+:root[data-code='dark'] .slide figure img.th-dark { display: block }
+:root[data-code='dark'] .slide figure img.th-light { display: none }
+/* widgets: fit the board and its sliders on one slide */
+.slide .widget { aspect-ratio: auto; height: 50vh; width: min(100%, 66.7vh); margin: 0 auto }
+.slide .widget-ctl { justify-content: center; font-size: .75rem }
+/* off-screen slides: hidden once they have slid away, so no edge of a neighbour ever shows */
+.slide.off { visibility: hidden; transition: transform .45s cubic-bezier(.4, .1, .2, 1), opacity .45s, visibility 0s linear .45s }
+.slide.cur { visibility: visible; transition: transform .45s cubic-bezier(.4, .1, .2, 1), opacity .45s, visibility 0s }
+body.overview .slide { visibility: visible }

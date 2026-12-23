@@ -1,0 +1,90 @@
+{
+ "chaos": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "Activity of four neurons in a random network at g=0.8 and g=1.8, and the variance of activity against g",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "two_views": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "Spiking activity of 2000 ring-network neurons, its trajectory in PC space, and each neuron's loadings on the two PCs",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "clustered": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "Mean rates of two competing clusters over trials, and neuron loadings collapsing onto two points",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "lowrank": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "A random rank-one network: the latent variable settles at one of two values, the activity collapses onto the m direction, and each neuron's rate is a smooth function of its m entry",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "line_model": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "Neurons on a line produce two-dimensional latent dynamics with three attractors; spiking trajectories follow the predicted flow; neuron loadings lie on a curve",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "two_circuits": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "A ring circuit and a planar circuit produce the same limit cycle in the latent plane, but their neurons' loadings form a ring and a disc",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "periodic": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "Neuron loadings coloured by ring location: for a broad kernel colour runs once round the ring, for a three-bump kernel it runs round three times",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "task_traj": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "Trial-averaged latent trajectories of five spiking networks in the context task: all move to the colour axis in colour context and to the motion axis in motion context",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "footprint": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "Each neuron's loadings on three principal components, for the five networks: a ring, a filled square, a cross, four blobs and two rings",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "trained": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "A rank-2 network trained on the context task: each neuron's input weights, coloured by its context weight, and its loadings on the first two principal components",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "robustness": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "Estimated intrinsic dimension and number of pieces of the neuron cloud as the number of recorded neurons grows, for three circuits",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ }
+}

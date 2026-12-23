@@ -1,0 +1,276 @@
+"""Figures for the note on Zhang et al. (2019). All data are SIMULATED (see apcwm.py); every figure is drawn
+for the light and the dark theme. Run by `python3 -m notesbuild build apc-working-memory`."""
+import numpy as np
+from matplotlib.patches import FancyBboxPatch
+from scipy.stats import norm
+
+import apcwm as W
+from sciviz import notefig as K
+
+K.use(__file__)
+
+# ---- shared results --------------------------------------------------------------------------------
+CHR2, CTRL = W.opto_mice()
+IT = W.interaction_test(CHR2, CTRL)
+C, Y, PTRUE = W.trials()
+FIT = W.fit_all(C, Y.mean(1))
+AIC_B, R2_B, SIL_B = W.bootstrap(C, Y, n_boot=500)
+WINS = np.bincount(np.argmin(np.stack([AIC_B[i] for i in W.MODELS]), 0), minlength=7)
+CNT, INFO = W.population()
+FRAC, AUC = W.selective_fraction(CNT, n_perm=300)
+ZS = W.zscore_maps(CNT)
+ACC, TC = W.decode(CNT, n_rep=60, cross=True)
+SH_ACC = []                                      # shuffled-label control for the diagonal
+_rng = np.random.default_rng(11)
+for r in range(8):
+    allc = np.concatenate([CNT[0], CNT[1]]); p = _rng.permutation(allc.shape[0])
+    sh = np.stack([allc[p[:CNT.shape[1]]], allc[p[CNT.shape[1]:]]])
+    SH_ACC.append(W.decode(sh, n_rep=15, cross=False, seed=r)[0])
+SH_ACC = np.array(SH_ACC)
+CNT_STABLE, _ = W.population(f_sel=0.3, f_persist=1.0, seed=8)
+CNT_SEQ, _ = W.population(f_sel=1.0, f_persist=0.0, tau_sel=1.2, late=0.9, seed=9)
+ACC_STABLE, _ = W.decode(CNT_STABLE, n_rep=40, cross=True, seed=1)
+ACC_SEQ, _ = W.decode(CNT_SEQ, n_rep=40, cross=True, seed=2)
+T = W.T
+
+
+def epochs(ax, ymax=None, labels=True):
+    """shade sample and test, mark the delay"""
+    for a, b, lab in ((0, W.SAMPLE, "sample"), (W.DELAY_END, W.TEST_END, "test")):
+        ax.axvspan(a, b, color=K.LIGHT, alpha=0.45, lw=0)
+        if labels and ymax is not None:
+            ax.text((a + b) / 2, ymax, lab, ha="center", va="bottom", fontsize=12, color=K.GREY)
+
+
+# ---- the task ----------------------------------------------------------------------------------------
+def task():
+    fig, ax = K.figure(wide=True, h=3.3)
+    ax.set_xlim(-0.6, 13.2); ax.set_ylim(-2.0, 2.2); ax.axis("off")
+
+    def block(x0, x1, y, txt, col, sub=None):
+        p = FancyBboxPatch((x0, y - 0.38), x1 - x0, 0.76, boxstyle="round,pad=0.02,rounding_size=0.12", fc=col, ec="none", alpha=0.9)
+        ax.add_patch(p)
+        t = ax.text((x0 + x1) / 2, y, txt, ha="center", va="center", color=K.BG, fontsize=12.5, fontweight="bold")
+        out = [p, t]
+        if sub:
+            out.append(ax.text((x0 + x1) / 2, y - 0.62, sub, ha="center", va="top", color=K.INK, fontsize=12))
+        return out
+    axis = ax.annotate("", xy=(13.0, 1.3), xytext=(-0.4, 1.3), arrowprops=dict(arrowstyle="-|>", color=K.GREY, lw=1.4))
+    ax.text(13.0, 1.5, "time", ha="right", color=K.GREY, fontsize=12)
+    K.step(axis, 1)
+    K.step(block(0, 1, 0.6, "S1 or S2", K.BLUE, "sample, 1 s"), 1)
+    K.step(block(1.1, 9, 0.6, "delay: nothing to smell", K.GREY, "4–40 s; the odor must be held in memory"), 2)
+    K.step(block(9.1, 10.1, 0.6, "S1 or S2", K.ORANGE, "test, 1 s"), 3)
+    K.step(block(11.1, 11.9, 0.6, "lick?", K.ACC, "0.5 s"), 4)
+    tb = [ax.text(0.0, -1.1, "non-match (S1→S2, S2→S1):   lick = hit (water)    no lick = miss", fontsize=13, color=K.INK),
+          ax.text(0.0, -1.7, "match (S1→S1, S2→S2):          lick = false alarm      no lick = correct rejection", fontsize=13, color=K.INK)]
+    K.step(tb, 5)
+    las = ax.plot([1.2, 8.9], [1.75, 1.75], color=K.ACC2, lw=6, solid_capstyle="round")[0]
+    lt = ax.text(5.05, 1.95, "laser (VGAT-ChR2 mice): silence APC in the delay only", ha="center", color=K.ACC2, fontsize=13)
+    K.step([las, lt], 6)
+    return fig
+
+
+K.themed("task", task, kind="anim", labels=False, wide=True,
+         alt="timeline of a delayed non-match to sample trial: sample odor, delay, test odor, response window, the four outcomes, and the laser during the delay",
+         captions=["A sample odor, S1 (n-butanol) or S2 (propyl formate), for 1 s.",
+                   "A delay with clean air. Whatever the mouse knows about the sample, it must keep internally.",
+                   "A test odor: the same as the sample (match) or the other one (non-match).",
+                   "After a 1 s pause, a 0.5 s response window. Licking is rewarded only on non-match trials.",
+                   "Four outcomes. Correct rate = (hits + correct rejections) / trials; chance is 50 %.",
+                   "The experiment: light silences the anterior piriform cortex (APC) during the delay alone."])
+
+
+# ---- forgetting and signal detection ------------------------------------------------------------------
+def forgetting():
+    fig, (a, b) = K.figure(wide=True, h=4.2, ncols=2)
+    rng = np.random.default_rng(5)
+    ds = np.array([5, 8, 12, 20, 30, 40.0])
+    dd = np.linspace(0, 42, 300)
+    for m in range(8):
+        p0, tau = W.P0 * rng.uniform(0.9, 1.08), W.TAU * rng.uniform(0.75, 1.3)
+        y = np.clip(W.forgetting(ds, p0, tau) + rng.normal(0, 0.025, ds.size), 0.45, 1)
+        a.plot(ds, 100 * y, "o-", color=K.GREY, alpha=0.5, lw=1, ms=5)
+    a.plot(dd, 100 * W.forgetting(dd), color=K.ACC, lw=2.8, label=r"$50+47\,e^{-d/21.4\,\mathrm{s}}$")
+    a.axhline(50, color=K.LIGHT, ls="--", lw=1.4); a.text(41, 51.5, "chance", ha="right", color=K.GREY, fontsize=12)
+    a.set_xlabel("delay $d$ (s)"); a.set_ylabel("correct rate (%)"); a.set_ylim(45, 100)
+    a.set_title("forgetting (simulated mice)"); a.legend(loc="upper right")
+    x = np.linspace(-3.5, 5, 400); dp, c = 1.8, 0.7
+    b.plot(x, norm.pdf(x), color=K.BLUE, label="match trials")
+    b.plot(x, norm.pdf(x, dp), color=K.ORANGE, label="non-match trials")
+    b.fill_between(x[x > c], norm.pdf(x[x > c], dp), color=K.ORANGE, alpha=0.25, lw=0)
+    b.fill_between(x[x > c], norm.pdf(x[x > c]), color=K.BLUE, alpha=0.35, lw=0)
+    b.axvline(c, color=K.INK, lw=1.6, ls=":"); b.text(c + 0.08, 0.43, "lick if above", fontsize=12)
+    b.annotate("", xy=(dp, 0.415), xytext=(0, 0.415), arrowprops=dict(arrowstyle="<->", color=K.ACC2, lw=1.8))
+    b.text(dp / 2, 0.428, "$d'$", color=K.ACC2, ha="center", fontsize=16)
+    b.text(2.9, 0.13, "hits", color=K.ORANGE, fontsize=13); b.text(1.15, 0.03, "false\nalarms", color=K.BLUE, fontsize=12)
+    b.set_ylim(0, 0.48); b.set_yticks([]); b.set_xlabel("internal evidence for 'different'"); b.legend(loc="upper left", fontsize=12)
+    b.spines["left"].set_visible(False); b.set_title("signal detection")
+    return fig
+
+
+K.themed("forgetting", forgetting, wide=True, alt="left: correct rate falls from about 87 percent at 5 s towards chance with a 21 s time constant; right: two Gaussian evidence distributions separated by d prime, with a lick criterion")
+
+
+# ---- optogenetics -------------------------------------------------------------------------------------
+def opto():
+    fig, (a, b) = K.figure(wide=True, h=4.3, ncols=2, gridspec_kw=dict(width_ratios=[1, 1.15]))
+    for x0, (off, on), col, lab in ((0, CTRL, K.GREY, "control"), (2.4, CHR2, K.ACC, "VGAT-ChR2")):
+        for u, v in zip(off, on):
+            a.plot([x0, x0 + 1], [100 * u, 100 * v], "-o", color=col, alpha=0.55, lw=1.2, ms=5)
+        a.plot([x0, x0 + 1], [100 * off.mean(), 100 * on.mean()], "-s", color=col if col != K.GREY else K.INK, lw=3, ms=9)
+        a.text(x0 + 0.5, 101.5, lab, ha="center", color=col if col != K.GREY else K.INK, fontsize=14)
+    a.set_xticks([0, 1, 2.4, 3.4]); a.set_xticklabels(["off", "on", "off", "on"]); a.set_xlabel("laser")
+    a.set_ylabel("correct rate (%)"); a.set_ylim(50, 104); a.set_xlim(-0.4, 3.8); a.set_title("12 s delay, per mouse")
+    b.hist(IT["null"] * 100, bins=50, color=K.LIGHT, label="labels shuffled")
+    b.axvline(IT["obs"] * 100, color=K.ACC2, lw=2.6, label="observed")
+    b.set_xlabel(r"$|\overline{\Delta}_{\rm ChR2}-\overline{\Delta}_{\rm ctrl}|$ (% points)")
+    b.set_ylabel("permutations"); b.legend(loc="upper right"); b.set_title("is the extra drop real?")
+    b.text(0.6, 0.4, f"$p={IT['p_perm']:.4f}$\n$F_{{1,{CHR2[0].size + CTRL[0].size - 2}}}={IT['F']:.1f}$", transform=b.transAxes,
+           ha="right", fontsize=14, bbox=K.BOX)
+    return fig
+
+
+K.themed("opto", opto, wide=True, alt="left: per-mouse correct rates with the laser off and on; control mice barely change, ChR2 mice drop; right: permutation null distribution of the group difference in drops, with the observed value far in the tail")
+
+
+# ---- GLM: the ladder of models --------------------------------------------------------------------------
+LBL = ["#1", "#2", "#3", "#4", "#5", "#6", "#7"]
+
+
+def glm_ladder():
+    fig, (a, b) = K.figure(wide=True, h=4.2, ncols=2)
+    amin = min(FIT[i]["aic"] for i in W.MODELS)
+    for i in W.MODELS:
+        col = K.ACC if i == 6 else (K.ORANGE if i == 5 else K.GREY)
+        K.step([a.bar(i, FIT[i]["r2"], color=col, width=0.7)[0], a.text(i, FIT[i]["r2"] + 0.015, f"k={FIT[i]['k']}", ha="center", fontsize=11, color=K.INK)], i)
+        K.step(b.bar(i, FIT[i]["aic"] - amin, color=col, width=0.7)[0], i)
+    a.set_xticks(range(1, 8)); a.set_xticklabels(LBL); a.set_ylim(0, 0.7); a.set_ylabel("$r^2$"); a.set_title("fit: always grows with $k$")
+    b.set_xticks(range(1, 8)); b.set_xticklabels(LBL); b.set_ylabel(r"AIC $-$ lowest AIC"); b.set_title("AIC: fit minus a price per parameter")
+    a.set_xlabel("model"); b.set_xlabel("model")
+    return fig
+
+
+K.themed("glm_ladder", glm_ladder, kind="anim", wide=True, alt="bar charts of r squared and AIC for the seven candidate models, revealed one model at a time; model 5 fits best, model 6 has the lowest AIC",
+         caption="Seven nested and non-nested models of the mean correct rate, fitted to the same simulated table (120 task conditions × 60 trials).",
+         captions=["#1: a constant. The baseline both scores are measured from.",
+                   "#2: sample, test and match identity. Match matters a little.",
+                   "#3: + the delay, as $e^{-d/\\tau}$. A large gain.",
+                   "#4: + genotype, laser and perturbed epoch, each on its own. They do nothing alone.",
+                   "#5: + the silencing interaction. Best $r^2$, but 10 parameters.",
+                   "#6: only match, delay and the interaction. Almost the same $r^2$ with 4 parameters: lowest AIC.",
+                   "#7: the interaction with baseline silencing instead. Clearly worse."])
+
+
+def glm_boot():
+    fig, (a, b) = K.figure(wide=True, h=4.3, ncols=2)
+    amin = np.min(np.stack([AIC_B[i] for i in W.MODELS]), 0)
+    data = [AIC_B[i] - amin for i in W.MODELS]
+    parts = a.violinplot(data, positions=range(1, 8), widths=0.8, showextrema=False)
+    for i, pc in enumerate(parts["bodies"]):
+        pc.set_facecolor(K.ACC if i == 5 else K.GREY); pc.set_alpha(0.7); pc.set_edgecolor("none")
+    a.plot(range(1, 8), [np.median(x) for x in data], "o", color=K.INK, ms=5)
+    a.set_xticks(range(1, 8)); a.set_xticklabels(LBL); a.set_xlabel("model")
+    a.set_ylabel(r"AIC $-$ best AIC in that resample"); a.set_title(f"500 bootstraps: #6 wins {WINS[5] / 5:.0f} %")
+    d = np.linspace(0, 14, 100)
+    lo, hi = np.percentile(SIL_B, [2.5, 97.5])
+    b.fill_between(d, 100 * lo * d, 100 * hi * d, color=K.ACC, alpha=0.25, lw=0, label="95 % bootstrap interval")
+    b.plot(d, 100 * FIT[6]["b"]["silence"] * d, color=K.ACC, label="model #6")
+    b.plot(d, 100 * W.TRUTH["silence"] * d, color=K.INK, ls="--", lw=1.6, label="simulated truth")
+    D = np.exp(-d / W.TAU); D0 = 1
+    b.plot(d, 100 * FIT[6]["b"]["D"] * (D - D0), color=K.ORANGE, label="cost of the delay itself")
+    b.set_xlabel("delay $d$ (s)"); b.set_ylabel("change in correct rate (% points)"); b.legend(loc="lower left", fontsize=12)
+    b.set_title("what the silencing costs")
+    return fig
+
+
+K.themed("glm_boot", glm_boot, wide=True, alt="left: bootstrap distributions of AIC differences, model 6 lowest; right: predicted loss in correct rate from silencing grows linearly with delay and recovers the simulated truth, alongside the smaller cost of the delay")
+
+
+# ---- single neurons ---------------------------------------------------------------------------------------
+def heat():
+    fig, axs = K.figure(wide=True, h=4.6, ncols=3, gridspec_kw=dict(width_ratios=[1, 1, 1.15]))
+    dl = (T > W.SAMPLE) & (T < W.DELAY_END)
+    order = np.argsort(ZS[0][:, dl].mean(1) - ZS[1][:, dl].mean(1))[::-1]
+    for o, ax in enumerate(axs[:2]):
+        im = ax.imshow(np.clip(ZS[o][order], -3, 3), aspect="auto", cmap="RdBu_r", vmin=-3, vmax=3,
+                       extent=[T[0] - W.DT / 2, T[-1] + W.DT / 2, len(order), 0], interpolation="nearest")
+        for x in (0, W.SAMPLE, W.DELAY_END, W.TEST_END):
+            ax.axvline(x, color=K.INK, lw=0.8, alpha=0.6)
+        ax.set_xlabel("time (s)"); ax.set_title(f"sample S{o + 1}")
+    axs[0].set_ylabel("neuron (same order)"); axs[1].set_yticks([])
+    cb = fig.colorbar(im, ax=axs[1], fraction=0.06, pad=0.02); cb.set_label("z-score"); cb.outline.set_visible(False)
+    c = axs[2]
+    epochs(c, 0.6)
+    c.plot(T, 100 * FRAC, color=K.ACC)
+    c.axhline(100 * FRAC[T < 0].mean(), color=K.GREY, ls="--", lw=1.4)
+    c.set_ylim(0, 66); c.set_xlabel("time (s)"); c.set_ylabel("selective neurons (%)")
+    c.set_title("selective (auROC test)")
+    return fig
+
+
+K.themed("heat", heat, wide=True, alt="z-scored activity of 156 simulated neurons after sample S1 and S2, sorted by their delay preference, and the fraction of odor-selective neurons over time, high at the start of the delay and lower at its end")
+
+
+def decode():
+    fig, (a, b) = K.figure(wide=True, h=4.4, ncols=2, gridspec_kw=dict(width_ratios=[1.1, 1]))
+    epochs(a, 1.02)
+    lo, hi = np.percentile(SH_ACC, [2.5, 97.5], axis=0)
+    a.fill_between(TC, 100 * lo, 100 * hi, color=K.LIGHT, alpha=0.6, lw=0, label="labels shuffled")
+    a.plot(TC, 100 * np.diag(ACC), color=K.ACC, marker="o", ms=4, label="SVM, held-out trials")
+    a.axhline(50, color=K.GREY, ls="--", lw=1.2)
+    a.set_ylim(25, 108); a.set_xlabel("time from sample onset (s)"); a.set_ylabel("decoding accuracy (%)")
+    a.legend(loc="lower right"); a.set_title("which odor was the sample?")
+    ctd(b, ACC, "cross-temporal decoding")
+    return fig
+
+
+def ctd(ax, M, title, cbar=True):
+    e = [TC[0] - 0.3, TC[-1] + 0.3, TC[0] - 0.3, TC[-1] + 0.3]
+    im = ax.imshow(100 * M.T, origin="lower", extent=e, cmap="viridis", vmin=40, vmax=100, aspect="equal")
+    for x in (W.SAMPLE, W.DELAY_END):
+        ax.axvline(x, color="w", lw=0.8, alpha=0.7); ax.axhline(x, color="w", lw=0.8, alpha=0.7)
+    ax.set_xlabel("train time (s)"); ax.set_ylabel("test time (s)"); ax.set_title(title)
+    if cbar:
+        cb = ax.figure.colorbar(im, ax=ax, fraction=0.046, pad=0.03); cb.set_label("accuracy (%)"); cb.outline.set_visible(False)
+    return im
+
+
+K.themed("decode", decode, wide=True, alt="left: SVM decoding accuracy of the sample odor rises at the sample and stays above the shuffled band through the delay; right: cross-temporal decoding matrix with a broad block of high accuracy off the diagonal during the delay")
+
+
+def ctd_toy():
+    fig, axs = K.figure(wide=True, h=4.0, ncols=3)
+    ctd(axs[0], ACC_STABLE, "stable code", cbar=False)
+    ctd(axs[1], ACC_SEQ, "sequential code", cbar=False)
+    im = ctd(axs[2], ACC, "our simulated APC", cbar=False)
+    cb = fig.colorbar(im, ax=axs, fraction=0.02, pad=0.02); cb.set_label("accuracy (%)"); cb.outline.set_visible(False)
+    return fig
+
+
+K.themed("ctd_toy", ctd_toy, wide=True, alt="three cross-temporal decoding matrices: a stable code fills a square block, a sequential code only the diagonal, the simulated APC lies between")
+
+
+def widget_still():
+    fig, ax = K.figure(h=3.6)
+    amin = min(FIT[i]["aic"] for i in W.MODELS)
+    ax.bar(range(1, 8), [FIT[i]["aic"] - amin for i in W.MODELS], color=[K.ACC if i == 6 else K.GREY for i in W.MODELS])
+    ax.set_xticks(range(1, 8)); ax.set_xticklabels(LBL); ax.set_ylabel("AIC − lowest")
+    return fig
+
+
+K.themed("glm_play", widget_still, kind="still")
+
+import figs_deep  # noqa: E402,F401  (deep-dive figures)
+
+K.numbers(
+    forgetting=dict(tau=W.TAU, p=[round(float(x), 3) for x in W.forgetting([5, 8, 12, 20, 40])]),
+    opto=dict(F=round(IT["F"], 2), p=round(IT["p"], 5), p_perm=round(IT["p_perm"], 4), d_chr2=round(W.cohens_d(CHR2[0], CHR2[1]), 2),
+              d_ctrl=round(W.cohens_d(CTRL[0], CTRL[1]), 2), drop_chr2=round(float(-IT["da"].mean() * 100), 1),
+              drop_ctrl=round(float(-IT["db"].mean() * 100), 1), n=[int(CHR2[0].size), int(CTRL[0].size)]),
+    glm={str(i): dict(k=FIT[i]["k"], r2=round(FIT[i]["r2"], 3), aic=round(FIT[i]["aic"], 1)) for i in W.MODELS},
+    glm_wins=[int(x) for x in WINS], silence=round(FIT[6]["b"]["silence"] * 100, 2), silence_ci=[round(float(x) * 100, 2) for x in np.percentile(SIL_B, [2.5, 97.5])],
+    sel_early=round(float(FRAC[(T > 1) & (T < 2)].mean()), 2), sel_late=round(float(FRAC[(T > 8) & (T < 9)].mean()), 2),
+    sel_base=round(float(FRAC[T < 0].mean()), 2),
+    dec_delay=round(float(np.diag(ACC)[(TC > 1.5) & (TC < 5)].mean()), 2), dec_late=round(float(np.diag(ACC)[(TC > 6) & (TC < 9)].mean()), 2),
+)

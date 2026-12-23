@@ -88,8 +88,8 @@
       $('.cap .count').textContent = `${cur + 1} of ${BOOKS.length}`;
       const open = $('.cap .open'), det = $('.cap .det');
       open.href = b.read || b.soon; open.classList.toggle('off', !b.read); open.classList.toggle('read-pulse', !!b.read);
-      open.innerHTML = b.read ? 'Open notes [&#128274;]' : 'In preparation [+]';
-      if (b.read) { open.target = '_blank'; open.rel = 'noopener' } else { open.removeAttribute('target') }
+      open.innerHTML = b.read ? 'Open notes [&rarr;]' : 'In preparation [+]';
+      open.removeAttribute('target')
       det.href = b.href;
     }
     const c = b.colors, bs = document.body.style;          // the page takes the book's colours
@@ -108,7 +108,7 @@
     el.addEventListener('click', e => {
       if (e.target.closest('a')) return;
       if (!el.classList.contains('open')) { openShelf(el); if (page === 'home') show(+el.dataset.i, true) }
-      else if (BOOKS[+el.dataset.i].read) window.open(BOOKS[+el.dataset.i].read, '_blank', 'noopener');
+      else if (BOOKS[+el.dataset.i].read) location.href = BOOKS[+el.dataset.i].read;
     });
     el.addEventListener('focus', () => { if (!el.matches(':focus-visible')) return; openShelf(el); if (page === 'home') show(+el.dataset.i, true) });   // keyboard only: a tap focuses too
   });

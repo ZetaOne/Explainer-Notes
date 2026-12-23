@@ -1,0 +1,300 @@
+"""Figures for the note `generalised-linear-models`. Every number quoted in the text is recorded by K.numbers."""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from matplotlib.patches import FancyBboxPatch
+from scipy.optimize import minimize
+from scipy.special import expit
+from scipy.stats import chi2
+
+HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE))
+from glmlib import (TAU, TRUE_LOGIT, Binomial, Gaussian, Poisson, aggregate, decay, design, irls, lagged,  # noqa: E402
+                    r_squared, simulate_spikes, simulate_task)
+from sciviz import notefig as K  # noqa: E402
+
+K.use(__file__)
+NUM = {}
+
+# ==== data ===========================================================================================
+D = simulate_task()
+X, NAMES = design(D, ["match", "decay", "laser:decay"])
+FIT = irls(X, D["y"], Binomial(), history=True)
+nll = lambda b: -np.sum(D["y"] * (X @ b) - np.logaddexp(0, X @ b))
+BF = minimize(nll, np.zeros(X.shape[1]), method="BFGS", options=dict(gtol=1e-10)).x
+NUM["task"] = dict(n_trials=len(D["y"]), n_per=60, delays=[1, 3, 5, 8, 12, 16], acc=round(float(D["y"].mean()), 3),
+                   true=TRUE_LOGIT, beta=np.round(FIT["beta"], 3).tolist(), se=np.round(FIT["se"], 3).tolist(),
+                   iters=FIT["iters"], bfgs_gap=float(f"{np.abs(BF - FIT['beta']).max():.0e}"), tau=TAU)
+AGG = aggregate(D)
+
+# nested models for the comparison figure
+MODELS = [("constant", []), ("+ match", ["match"]), ("+ decay", ["match", "decay"]),
+          ("+ laser", ["match", "decay", "laser"]), ("laser × decay", ["match", "decay", "laser:decay"]),
+          ("full", ["match", "decay", "laser", "laser:decay"])]
+MC = []
+for lab, terms in MODELS:
+    Xi, _ = design(D, terms)
+    g = irls(Xi, D["y"], Binomial())
+    MC.append(dict(label=lab, k=g["k"], dev=g["dev"], aic=g["aic"], bic=g["bic"]))
+NUM["models"] = [{kk: (round(v, 2) if isinstance(v, float) else v) for kk, v in m.items()} for m in MC]
+lrt = MC[2]["dev"] - MC[4]["dev"]
+NUM["lrt_laser"] = dict(dev_diff=round(lrt, 2), df=1, p=float(f"{chi2.sf(lrt, 1):.2g}"))
+
+# ==== 1. the three components, as an animation =======================================================
+tt = np.linspace(0, 20, 200)
+
+
+def pipeline():
+    fig, axs = K.figure(wide=True, h=3.6, ncols=4)
+    b0, b1 = 3.0, -0.16
+    eta = b0 + b1 * tt
+    K.step([axs[0].plot(tt, eta, color=K.BLUE)[0]], 1)
+    axs[0].set_title("linear predictor"); axs[0].set_xlabel("delay $t$ (s)"); axs[0].set_ylabel(r"$\eta$")
+    axs[0].text(0.95, 0.92, r"$\eta=\beta_0+\beta_1 t$", transform=axs[0].transAxes, ha="right", va="top", fontsize=13)
+    e = np.linspace(-6, 6, 200)
+    K.step([axs[1].plot(e, expit(e), color=K.ORANGE)[0]], 2)
+    axs[1].set_title("inverse link"); axs[1].set_xlabel(r"$\eta$"); axs[1].set_ylabel(r"$\mu$")
+    axs[1].text(0.05, 0.92, r"$\mu=\frac{1}{1+e^{-\eta}}$", transform=axs[1].transAxes, ha="left", va="top", fontsize=14)
+    K.step([axs[2].plot(tt, expit(eta), color=K.ACC)[0]], 3)
+    axs[2].set_title("mean response"); axs[2].set_xlabel("delay $t$ (s)"); axs[2].set_ylim(0, 1.05)
+    axs[2].text(0.05, 0.08, r"$\mu(t)=P(\mathrm{correct})$", transform=axs[2].transAxes, ha="left", fontsize=13)
+    rng = np.random.default_rng(4)
+    ts = rng.uniform(0, 20, 220); ys = (rng.random(220) < expit(b0 + b1 * ts)).astype(float)
+    K.step([axs[3].scatter(ts, ys + rng.uniform(-0.04, 0.04, 220), s=12, color=K.GREY, alpha=0.6, lw=0),
+            axs[3].plot(tt, expit(eta), color=K.ACC, lw=2)[0]], 4)
+    axs[3].set_title("Bernoulli outcomes"); axs[3].set_xlabel("delay $t$ (s)"); axs[3].set_yticks([0, 1])
+    fig.tight_layout(w_pad=1.6)
+    return fig
+
+
+K.themed("pipeline", pipeline, kind="anim", wide=True, labels=False,
+         alt="four panels: a straight linear predictor, the logistic inverse link, the resulting probability curve, and 0/1 outcomes",
+         captions=["The linear predictor is a straight line in the covariates.",
+                   "The inverse link maps any real number into the allowed range of the mean, here (0, 1).",
+                   "Composed, they give the mean response: the probability of a correct trial falls with delay.",
+                   "Each trial is a Bernoulli draw from that probability: the data are 0s and 1s, not rates."])
+
+# ==== 2. mean–variance relations ======================================================================
+FAMS = [("Gaussian", "identity", lambda m: np.ones_like(m), (0.5, 4)), ("Bernoulli", "logit", lambda m: m * (1 - m), (0.02, 0.98)),
+        ("Poisson", "log", lambda m: m, (0.2, 12)), ("Gamma", "inverse", lambda m: m ** 2, (0.3, 4))]
+
+
+def families():
+    fig, axs = K.figure(wide=True, h=5.4, nrows=2, ncols=2)
+    rng = np.random.default_rng(7)
+    for ax, (nm, link, V, (lo, hi)) in zip(axs.flat, FAMS):
+        mu = rng.uniform(lo, hi, 500)
+        if nm == "Gaussian": y = mu + rng.standard_normal(500)
+        elif nm == "Bernoulli": y = (rng.random(500) < mu).astype(float) + rng.uniform(-0.03, 0.03, 500)
+        elif nm == "Poisson": y = rng.poisson(mu)
+        else: y = rng.gamma(4.0, mu / 4.0)
+        ax.scatter(mu, y, s=10, color=K.GREY, alpha=0.5, lw=0)
+        m = np.linspace(lo, hi, 200)
+        sd = np.sqrt(V(m) * (0.25 if nm == "Gamma" else 1.0))
+        ax.plot(m, m, color=K.ACC); ax.fill_between(m, m - sd, m + sd, color=K.ACC, alpha=0.18, lw=0)
+        ax.set_title(f"{nm}: $V(\\mu)={ {'Gaussian': '1', 'Bernoulli': r'\mu(1-\mu)', 'Poisson': r'\mu', 'Gamma': r'\mu^2'}[nm]}$, {link} link")
+        ax.set_xlabel(r"mean $\mu$"); ax.set_ylabel("$y$")
+    fig.tight_layout(h_pad=1.4)
+    return fig
+
+
+K.themed("families", families, wide=True, alt="four scatter plots of observations against their mean, with a band of one standard deviation that is constant, peaked, widening and fanning")
+
+# ==== 3. IRLS converging (animation) ===================================================================
+s0 = (D["match"] == 0) & (D["laser"] == 0)
+X2 = np.column_stack([np.ones(s0.sum()), D["delay"][s0]])
+F2 = irls(X2, D["y"][s0], Binomial(), history=True)
+H2 = F2["history"][1:6]
+NUM["irls2"] = dict(n=int(s0.sum()), beta=np.round(F2["beta"], 3).tolist(), iters=F2["iters"],
+                    path=[np.round(h, 3).tolist() for h in H2])
+
+
+def irls_anim():
+    fig, ax = K.figure(h=4.4)
+    dl = np.array(sorted(set(D["delay"])))
+    rate = [D["y"][s0 & (D["delay"] == d)].mean() for d in dl]
+    K.step(ax.plot(dl, rate, "o", color=K.INK, ms=9, zorder=4)[0], 1)
+    for i, b in enumerate(H2, 2):
+        a = 1.0 if i == len(H2) + 1 else 0.35 + 0.1 * i
+        art = [ax.plot(tt, expit(b[0] + b[1] * tt), color=K.ACC if i == len(H2) + 1 else K.ORANGE, alpha=min(a, 1), lw=2.6)[0]]
+        lab = {2: ("iteration 1", 13.0, 0.755), 3: ("iteration 2", 1.0, 0.905), len(H2) + 1: ("iterations 3–5 (converged)", 7.0, 0.66)}.get(i)
+        if lab:
+            art.append(ax.text(lab[1], lab[2], lab[0], fontsize=12.5, color=K.ORANGE if i < len(H2) + 1 else K.ACC, bbox=K.BOX))
+        K.step(art, i)
+    ax.set_ylim(0.5, 1.02); ax.set_xlabel("delay (s)"); ax.set_ylabel("P(correct)")
+    ax.set_title("non-match trials, laser off")
+    return fig
+
+
+K.themed("irls", irls_anim, kind="anim", alt="data points of correct rate against delay; successive logistic curves from IRLS iterations approach the data",
+         captions=["Correct rate at each delay (non-match, laser off; 60 trials per point)."] +
+                  [f"IRLS iteration {i}: one weighted least-squares solve." for i in range(1, 5)] +
+                  ["By iteration 5 the estimates change only in the third decimal place; the fit has converged to plotting accuracy."])
+
+# ==== 4. the fitted task model ===========================================================================
+def logistic_fit():
+    fig, (a, b) = K.figure(wide=True, h=4.2, ncols=2, gridspec_kw=dict(width_ratios=[1.3, 1]))
+    cols = {(0, 0): K.BLUE, (1, 0): K.ORANGE, (0, 1): K.ACC, (1, 1): K.ACC2}
+    labs = {(0, 0): "non-match, laser off", (1, 0): "match, laser off", (0, 1): "non-match, laser on", (1, 1): "match, laser on"}
+    for (m, L), cl in cols.items():
+        s = (AGG["match"] == m) & (AGG["laser"] == L)
+        se = np.sqrt(AGG["rate"][s] * (1 - AGG["rate"][s]) / AGG["n"][s])
+        a.errorbar(AGG["delay"][s], AGG["rate"][s], yerr=se, fmt="o", color=cl, ms=6, capsize=3, lw=1.4)
+        be = FIT["beta"]
+        a.plot(tt, expit(be[0] + be[1] * m + be[2] * decay(tt) + be[3] * L * decay(tt)), color=cl, label=labs[(m, L)])
+    a.set_xlabel("delay (s)"); a.set_ylabel("P(correct)"); a.set_ylim(0.45, 1.02); a.legend(fontsize=10.5, loc="lower left")
+    a.set_title("data (60 trials per point) and the fitted GLM")
+    true = [TRUE_LOGIT[k] for k in ("b0", "match", "decay", "laser")]
+    lab = [r"$\beta_0$", "match", "decay", "laser×decay"]
+    sc = np.array([1, 1, 20, 20])
+    yy = np.arange(4)[::-1]
+    b.errorbar(FIT["beta"] * sc, yy, xerr=1.96 * FIT["se"] * sc, fmt="o", color=K.ACC, ms=8, capsize=4, label="estimate ± 1.96 SE")
+    b.plot(np.array(true) * sc, yy, "x", color=K.ACC2, ms=11, mew=3, label="true value")
+    b.axvline(0, color=K.LIGHT, lw=1.4)
+    b.set_yticks(yy, [lab[i] + (" (×20)" if sc[i] == 20 else "") for i in range(4)]); b.legend(fontsize=10.5, loc="lower right")
+    b.set_title("coefficients (logit scale)")
+    return fig
+
+
+K.themed("logistic", logistic_fit, wide=True, alt="left: correct rate against delay for four conditions with fitted logistic curves; right: estimated coefficients with confidence intervals and the true values")
+
+# ==== 5. proportions near the ceiling: identity link versus logit ==========================================
+rng = np.random.default_rng(11)
+tc = np.array([0.2, 1, 2, 4, 6, 9, 12, 16, 20.0]); nc = 40
+pc = expit(4.6 - 0.22 * tc)
+kc = rng.binomial(nc, pc); rc = kc / nc
+Xo = np.column_stack([np.ones_like(tc), tc])
+OLS = irls(Xo, rc, Gaussian())
+LOG = irls(Xo, rc, Binomial(), n=np.full_like(tc, nc))
+t0 = np.linspace(0, 24, 200)
+NUM["ceiling"] = dict(n=nc, ols_at0=round(float(OLS["beta"][0]), 3), ols_beyond=round(float(OLS["beta"][0] + OLS["beta"][1] * 0), 3),
+                      ols_t_over1=round(float(-(OLS["beta"][0] - 1) / OLS["beta"][1]), 2) if OLS["beta"][0] > 1 else None,
+                      logit_beta=np.round(LOG["beta"], 3).tolist(), var_ratio=round(float((pc[-1] * (1 - pc[-1])) / (pc[0] * (1 - pc[0]))), 1),
+                      p_first=round(float(pc[0]), 3), p_last=round(float(pc[-1]), 3))
+
+
+def ceiling():
+    fig, (a, b) = K.figure(wide=True, h=4.0, ncols=2)
+    a.errorbar(tc, rc, yerr=np.sqrt(np.maximum(rc * (1 - rc), 0.25 / nc) / nc), fmt="o", color=K.INK, ms=7, capsize=3)
+    a.plot(t0, OLS["beta"][0] + OLS["beta"][1] * t0, color=K.ORANGE, ls="--", label="Gaussian, identity link (OLS)")
+    a.plot(t0, expit(LOG["beta"][0] + LOG["beta"][1] * t0), color=K.ACC, label="binomial, logit link")
+    a.axhline(1, color=K.LIGHT, lw=1.4); a.set_ylim(0.4, 1.1); a.set_xlabel("delay (s)"); a.set_ylabel("proportion correct")
+    a.legend(fontsize=10.5, loc="lower left"); a.set_title("a straight line leaves [0, 1]")
+    p = np.linspace(0.5, 0.999, 200)
+    b.plot(p, np.sqrt(p * (1 - p) / nc) * 100, color=K.ACC)
+    b.set_xlabel("true proportion $p$"); b.set_ylabel("SD of the observed rate (%)"); b.set_title(f"binomial noise shrinks at the ceiling (n = {nc})")
+    return fig
+
+
+K.themed("ceiling", ceiling, wide=True, alt="left: proportions near 100 percent with a straight-line fit that exceeds 1 and a logistic fit that bends; right: the binomial standard deviation falls to zero as p approaches 1")
+
+# ==== 6. spike-train GLM ===================================================================================
+S = simulate_spikes()
+NK, NH = 20, 15
+XS = np.column_stack([np.ones(len(S["y"])), lagged(S["x"], NK, 0), lagged(S["y"], NH, 1)])
+GS = irls(XS, S["y"], Poisson())
+kh, hh = GS["beta"][1:NK + 1], GS["beta"][NK + 1:]
+ks, hs = GS["se"][1:NK + 1], GS["se"][NK + 1:]
+NUM["spikes"] = dict(T=len(S["y"]), n_spikes=int(S["y"].sum()), rate_per_bin=round(float(S["y"].mean()), 4), b_true=S["b"],
+                     b_est=round(float(GS["beta"][0]), 3), corr_k=round(float(np.corrcoef(kh, S["k"])[0, 1]), 3),
+                     corr_h=round(float(np.corrcoef(hh, S["h"])[0, 1]), 3), iters=GS["iters"], nk=NK, nh=NH, n_params=1 + NK + NH)
+
+
+def spike_glm():
+    fig, (a, b) = K.figure(wide=True, h=3.9, ncols=2)
+    lk = np.arange(NK)
+    a.fill_between(lk, kh - 2 * ks, kh + 2 * ks, color=K.ACC, alpha=0.22, lw=0)
+    a.plot(lk, S["k"], color=K.INK, lw=2, ls="--", label="true"); a.plot(lk, kh, color=K.ACC, label="estimate ± 2 SE")
+    a.axhline(0, color=K.LIGHT, lw=1.2); a.set_xlabel("lag (bins)"); a.set_ylabel("weight"); a.set_title("stimulus filter $k$"); a.legend()
+    lh = np.arange(1, NH + 1)
+    b.fill_between(lh, hh - 2 * hs, hh + 2 * hs, color=K.ACC2, alpha=0.22, lw=0)
+    b.plot(lh, S["h"], color=K.INK, lw=2, ls="--", label="true"); b.plot(lh, hh, color=K.ACC2, label="estimate ± 2 SE")
+    b.axhline(0, color=K.LIGHT, lw=1.2); b.set_xlabel("lag (bins)"); b.set_ylabel("weight"); b.set_title("spike-history filter $h$"); b.legend()
+    return fig
+
+
+K.themed("spikeglm", spike_glm, wide=True, alt="estimated stimulus and spike-history filters overlaid on the true filters, with two-standard-error bands")
+
+# ==== 7. model comparison ==================================================================================
+def comparison():
+    fig, ax = K.figure(wide=True, h=4.0)
+    x = np.arange(len(MC))
+    dev = np.array([m["dev"] for m in MC]); aic = np.array([m["aic"] for m in MC]); bic = np.array([m["bic"] for m in MC])
+    ax.plot(x, dev, "o-", color=K.GREY, label="deviance")
+    ax.plot(x, aic, "s-", color=K.ACC, label="AIC = −2 log L + 2k")
+    ax.plot(x, bic, "^-", color=K.ORANGE, label="BIC = −2 log L + k log n")
+    ax.plot(x[int(np.argmin(aic))], aic.min(), "o", ms=18, mfc="none", mec=K.ACC, mew=2.4)
+    ax.set_xticks(x, [m["label"] for m in MC]); ax.set_ylabel("criterion (lower is better)")
+    ax.legend(fontsize=11); ax.set_title("nested logistic models of the same 1440 trials")
+    return fig
+
+
+K.themed("comparison", comparison, wide=True, alt="deviance, AIC and BIC across six nested models; AIC is lowest for the model with match, decay and the laser-by-decay interaction")
+
+# ==== 8. design matrix and the marginality principle =========================================================
+Xd, nd = design(D, ["match", "decay", "laser", "laser:decay"])
+idx = np.r_[np.where((D["delay"] == 3))[0][[0, 60, 120, 180]], np.where((D["delay"] == 12))[0][[0, 60, 120, 180]]]
+# coding dependence: interaction-only vs hierarchical model, decay raw vs centred
+cen = decay(D["delay"]) - decay(D["delay"]).mean()
+
+
+def fit_terms(dec, hier):
+    cols = [np.ones(len(D["y"])), D["match"], dec] + ([D["laser"]] if hier else []) + [D["laser"] * dec]
+    return irls(np.column_stack(cols), D["y"], Binomial())
+
+
+MARG = {}
+for nm, dec in (("raw", decay(D["delay"])), ("centred", cen)):
+    for hier in (False, True):
+        g = fit_terms(dec, hier)
+        MARG[f"{nm}_{'hier' if hier else 'inter'}"] = dict(inter=round(float(g["beta"][-1]), 4), aic=round(g["aic"], 2))
+NUM["marginality"] = MARG
+
+
+def designfig():
+    fig, (a, b) = K.figure(wide=True, h=4.4, ncols=2, gridspec_kw=dict(width_ratios=[1.1, 1], wspace=0.75))
+    M = Xd[idx].copy(); Mn = M / np.maximum(np.abs(M).max(0), 1e-9)
+    a.imshow(Mn, cmap="viridis", aspect="auto")
+    for i in range(M.shape[0]):
+        for j in range(M.shape[1]):
+            a.text(j, i, f"{M[i, j]:.0f}" if j != 2 and j != 4 else f"{M[i, j]:.1f}", ha="center", va="center", fontsize=11,
+                   color="white" if Mn[i, j] < 0.6 else "black")
+    a.set_xticks(range(len(nd)), ["const", "match", "decay", "laser", "laser×\ndecay"], fontsize=11)
+    a.set_yticks(range(len(idx)), [f"trial {k + 1}" for k in range(len(idx))], fontsize=10.5)
+    a.set_title("rows of the design matrix $X$")
+    keys = ["raw_inter", "centred_inter", "raw_hier", "centred_hier"]
+    vals = [MARG[k]["inter"] for k in keys]
+    b.barh(range(4)[::-1], vals, color=[K.ORANGE, K.ORANGE, K.ACC, K.ACC], height=0.6)
+    b.set_yticks(range(4)[::-1], ["no main effect,\nraw", "no main effect,\ncentred", "main effect,\nraw", "main effect,\ncentred"], fontsize=11)
+    b.axvline(0, color=K.LIGHT, lw=1.2); b.set_xlabel("laser × decay coefficient")
+    b.set_title("interaction under four codings")
+    return fig
+
+
+K.themed("design", designfig, wide=True, alt="left: a few rows of a design matrix with dummy and interaction columns; right: the interaction coefficient changes with centring only when the main effect is missing")
+
+# ==== widget: data and still ==================================================================================
+dls = sorted(set(D["delay"]))
+WK = [int(D["y"][s0 & (D["delay"] == d)].sum()) for d in dls]
+WN = [int((s0 & (D["delay"] == d)).sum()) for d in dls]
+(HERE / "widgets").mkdir(exist_ok=True)
+js = (HERE / "widgets" / "logit_play.tmpl.js").read_text()
+(HERE / "widgets" / "logit_play.js").write_text(js.replace("__DATA__", json.dumps(dict(t=list(map(float, dls)), k=WK, n=WN, mle=np.round(F2["beta"], 4).tolist()))))
+NUM["widget"] = dict(k=WK, n=WN)
+
+
+def widget_still():
+    fig, ax = K.figure(h=3.8)
+    ax.plot(dls, np.array(WK) / np.array(WN), "o", color=K.INK, ms=9)
+    ax.plot(tt, expit(F2["beta"][0] + F2["beta"][1] * tt), color=K.ACC)
+    ax.set_xlabel("delay (s)"); ax.set_ylabel("P(correct)"); ax.set_ylim(0.5, 1.02)
+    return fig
+
+
+K.themed("logit_play", widget_still, kind="still")
+
+import figs_deep  # noqa: E402
+NUM["deep"] = figs_deep.run(K, D, X, FIT, S, GS)
+K.numbers(**NUM)

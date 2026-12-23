@@ -1,0 +1,141 @@
+"""Figures and numbers for the deep-dive pages. Called from figs.py: run(K_, S) -> numbers dict."""
+import os
+from math import comb, log
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+
+from disorder import RMAX, SIGMA, M_INH, absolute_rates, decoding_error, divisive_norm, load_hc
+
+CACHE = Path(__file__).parent / "figs" / "_sims_deep.npz"
+NG, MS, KD = 110, (6, 12, 24, 48), tuple(range(1, 13))
+
+
+def j_cs(a):
+    M, K, seed = a
+    rng = np.random.default_rng(seed)
+    Rg = rng.normal(0, 1, (M, NG))
+    return decoding_error(Rg, K, 60, rng)
+
+
+def cover_frac(P, N):
+    return min(1.0, 2 * sum(comb(P - 1, k) for k in range(min(N, P))) / 2 ** P)
+
+
+def run(K_, S):
+    nums = {}
+    R, SP, NAMES, _ = load_hc()
+    A = absolute_rates(R, SP)
+    if CACHE.exists():
+        D = dict(np.load(CACHE))
+    else:
+        J = [(M, K, 1000 * M + 10 * K + s) for M in MS for K in KD for s in range(5)]
+        with Pool(min(120, os.cpu_count() or 4)) as P:
+            out = P.map(j_cs, J)
+        d = {}
+        for j, o in zip(J, out):
+            d.setdefault((j[0], j[1]), []).append(o)
+        D = {"cs": np.array([[1 - np.mean(d[(M, K)]) for K in KD] for M in MS])}
+        np.savez_compressed(CACHE, **D)
+
+    # ---- compressed sensing: success vs K for several numbers of measurements -----------------------------------
+    rule = {M: max(k for k in KD if 2 * k * log(NG / k) <= M) if any(2 * k * log(NG / k) <= M for k in KD) else 0 for M in MS}
+    nums["cs"] = dict(N=NG, success={M: [round(float(v), 2) for v in D["cs"][i]] for i, M in enumerate(MS)},
+                      rule_K={M: rule[M] for M in MS}, klog_5=round(5 * log(NG / 5), 1), two_klog_5=round(2 * 5 * log(NG / 5), 1))
+
+    def cs():
+        fig, ax = K_.figure(h=4.3)
+        cols = [K_.LIGHT, K_.GREY, K_.ACC, K_.ACC2]
+        for i, (M, cl) in enumerate(zip(MS, cols)):
+            ax.plot(KD, D["cs"][i], "o-", color=cl, label=f"$M={M}$ sensors")
+            if rule[M]:
+                ax.axvline(rule[M] + 0.5, color=cl, ls=":", lw=1.6)
+        ax.set_xlabel("non-zero components $K$ (of $N=110$)"); ax.set_ylabel("fraction decoded"); ax.legend(fontsize=11)
+        ax.set_title(r"Gaussian sensing; dotted: largest $K$ with $2K\ln(N/K)\leq M$")
+        return fig
+
+    K_.themed("dd_cs", cs, alt="fraction of sparse mixtures decoded against sparsity, for 6, 12, 24 and 48 Gaussian sensors; the rule of thumb marks where each curve drops")
+
+    # ---- chi distribution: theta for Gaussian sensing and the effective dimension ------------------------------
+    GM = np.array((110, 220, 440, 880, 1760)); Ng = np.round(24 / 110 * GM)
+    pred = 1.96 / np.sqrt(2 * Ng)
+    SF = (0.25, 0.5, 1, 2, 4, 8)
+    pred_s = 1.96 / np.sqrt(2 * S["pr_struct"])
+    nums["chi"] = dict(N=[int(x) for x in Ng], theta_sim=[round(float(x), 3) for x in S["th_gauss"]], theta_pred=[round(float(x), 3) for x in pred],
+                       neff=[round(float(x), 1) for x in S["pr_struct"]], theta_struct=[round(float(x), 3) for x in S["th_struct"]],
+                       theta_neff_pred=[round(float(x), 3) for x in pred_s],
+                       ratio=[round(float(x), 2) for x in S["th_struct"] / pred_s], ratio_mean=round(float(np.mean(S["th_struct"] / pred_s)), 1))
+
+    def chi():
+        fig, (a, b) = K_.figure(wide=True, h=4.2, ncols=2, gridspec_kw=dict(wspace=0.3))
+        a.plot(Ng, S["th_gauss"], "o", color=K_.ACC, ms=9, label="simulated")
+        nn = np.linspace(20, 420, 200); a.plot(nn, 1.96 / np.sqrt(2 * nn), color=K_.INK, label=r"$1.96/\sqrt{2N}$")
+        a.set_xscale("log"); a.set_yscale("log"); a.minorticks_off()
+        a.set_xticks(Ng, [str(int(x)) for x in Ng]); a.set_yticks((0.07, 0.1, 0.14, 0.2, 0.28), ["0.07", "0.1", "0.14", "0.2", "0.28"])
+        a.set_xlabel("sensors $N$"); a.set_ylabel(r"distortion $\theta$"); a.legend(); a.set_title("Gaussian sensing")
+        ne = np.linspace(4, 19, 100)
+        b.plot(ne, 1.96 / np.sqrt(2 * ne), color=K_.INK, label=r"$1.96/\sqrt{2N_{\rm eff}}$")
+        b.plot(ne, 0.8 * 1.96 / np.sqrt(2 * ne), color=K_.INK, ls="--", label=r"$0.8\times$ that")
+        b.plot(S["pr_struct"], S["th_struct"], "o", color=K_.ACC2, ms=9, label="fly-like, 48 receptors")
+        for v, x, y in zip(SF, S["pr_struct"], S["th_struct"]):
+            b.annotate(f"{v:g}", (x, y), textcoords="offset points", xytext=(7, -12), fontsize=11, color=K_.ACC2)
+        b.set_xlabel(r"effective dimension $N_{\rm eff}$"); b.set_title("structured (labels: structure factor)"); b.legend(fontsize=11)
+        return fig
+
+    K_.themed("dd_chi", chi, wide=True, alt="distortion against number of sensors follows 1.96 over root 2N; for structured matrices it follows the same law in the effective dimension")
+
+    # ---- divisive normalization: curves and one odorant --------------------------------------------------------
+    j = NAMES.index("ethyl acetate")
+    r1 = A[:, j]; r2 = divisive_norm(A[:, [j]])[:, 0]
+    top = np.argsort(r1)[::-1][:4]
+    nums["dn"] = dict(odor="ethyl acetate", total=round(float(r1.sum()), 1), mS=round(float(M_INH * r1.sum()), 2),
+                      r1=[round(float(r1[i]), 1) for i in top], r2=[round(float(r2[i]), 1) for i in top],
+                      ratio_in=round(float(r1[top[0]] / r1[top[3]]), 2), ratio_out=round(float(r2[top[0]] / r2[top[3]]), 2),
+                      half=round(float(SIGMA), 1), rmax=RMAX)
+
+    def dn():
+        fig, (a, b) = K_.figure(wide=True, h=4.0, ncols=2)
+        x = np.linspace(0, 300, 400)
+        for Stot, cl in ((200, K_.ACC), (800, K_.BLUE), (2000, K_.PURPLE), (4000, K_.ACC2)):
+            a.plot(x, RMAX * x ** 1.5 / (SIGMA ** 1.5 + x ** 1.5 + (M_INH * Stot) ** 1.5), color=cl, label=f"total ORN input {Stot}")
+        a.set_xlabel("ORN rate $R^{(1)}_i$ (spikes/s)"); a.set_ylabel("glomerulus $R^{(2)}_i$"); a.legend(fontsize=10.5); a.set_title("more total input, flatter curve")
+        idx = np.arange(24)
+        b.bar(idx - 0.2, r1 / r1.max(), 0.4, color=K_.ACC, label="ORNs (scaled to max)")
+        b.bar(idx + 0.2, r2 / r2.max(), 0.4, color=K_.BLUE, label="glomeruli (scaled to max)")
+        b.set_xlabel("receptor type"); b.set_title("one odorant: ethyl acetate"); b.legend(fontsize=10.5); b.set_yticks([0, 0.5, 1])
+        return fig
+
+    K_.themed("dd_dn", dn, wide=True, alt="normalization curves for increasing total input, and ethyl acetate's 24 responses before and after normalization")
+
+    # ---- still for the compressed-sensing widget (print / PDF) ----------------------------------------------------
+    from disorder import l1_decode
+
+    def cs_still():
+        rng = np.random.default_rng(7)
+        Rg = rng.normal(0, 1 / np.sqrt(24), (24, 80)); x = np.zeros(80); x[rng.choice(80, 4, replace=False)] = rng.uniform(0.3, 2, 4)
+        xh = l1_decode(Rg, Rg @ x)
+        fig, ax = K_.figure(h=3.2)
+        ax.vlines(np.arange(80), 0, x, color=K_.ORANGE, lw=5, label="true odor")
+        ax.vlines(np.arange(80) + 0.35, 0, np.maximum(xh, 0), color=K_.ACC, lw=2.5, label="recovered")
+        ax.set_xlabel("molecule"); ax.set_ylabel("amount"); ax.legend()
+        return fig
+
+    K_.themed("cs_play", cs_still, kind="still")
+
+    # ---- Cover's counting theorem ---------------------------------------------------------------------------------
+    nums["cover"] = dict(frac_24_230=float(f"{cover_frac(230, 24):.3g}"), frac_150_230=round(cover_frac(230, 150), 4), frac_300_230=round(cover_frac(230, 300), 4),
+                         cap_24=48, cap_150=300, small_example=dict(P=4, N=2, C=2 * sum(comb(3, k) for k in range(2)), total=16))
+
+    def cover():
+        fig, ax = K_.figure(h=4.2)
+        x = np.arange(1, 701)
+        for N, cl in ((24, K_.ACC), (150, K_.ACC2), (300, K_.BLUE)):
+            ax.plot(x / N, [cover_frac(int(p), N) for p in x], color=cl, label=f"$N={N}$")
+        ax.axvline(2, color=K_.GREY, ls="--"); ax.text(2.05, 0.9, r"$P=2N$", fontsize=13)
+        ax.set_xlim(0, 4); ax.set_xlabel("patterns per dimension $P/N$"); ax.set_ylabel("fraction of labelings separable"); ax.legend()
+        ax.set_title("Cover (1965): sharp at $P = 2N$ for large $N$")
+        return fig
+
+    K_.themed("dd_cover", cover, alt="fraction of separable labelings against patterns per dimension; the curves cross one half at P = 2N and sharpen as N grows")
+    return nums

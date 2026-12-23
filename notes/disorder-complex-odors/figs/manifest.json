@@ -1,0 +1,182 @@
+{
+ "classification": {
+  "alt": "ORN and glomerular readouts approach chance; Kenyon cell readouts classify hundreds of mixtures; structured wiring loses more under noise",
+  "dark": {
+   "file": "classification-dark.svg",
+   "png": "classification-dark.png"
+  },
+  "dpi": 300,
+  "file": "classification.svg",
+  "png": "classification.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "cover_play": {
+  "dark": {
+   "png": "cover_play-dark.png"
+  },
+  "dpi": 300,
+  "kind": "widget-still",
+  "png": "cover_play.png",
+  "script": "figs.py"
+ },
+ "cs_play": {
+  "dark": {
+   "png": "cs_play-dark.png"
+  },
+  "dpi": 300,
+  "kind": "widget-still",
+  "png": "cs_play.png",
+  "script": "figs.py"
+ },
+ "dd_chi": {
+  "alt": "distortion against number of sensors follows 1.96 over root 2N; for structured matrices it follows the same law in the effective dimension",
+  "dark": {
+   "file": "dd_chi-dark.svg",
+   "png": "dd_chi-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_chi.svg",
+  "png": "dd_chi.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "dd_cover": {
+  "alt": "fraction of separable labelings against patterns per dimension; the curves cross one half at P = 2N and sharpen as N grows",
+  "dark": {
+   "file": "dd_cover-dark.svg",
+   "png": "dd_cover-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_cover.svg",
+  "png": "dd_cover.png",
+  "script": "figs.py",
+  "wide": false
+ },
+ "dd_cs": {
+  "alt": "fraction of sparse mixtures decoded against sparsity, for 6, 12, 24 and 48 Gaussian sensors; the rule of thumb marks where each curve drops",
+  "dark": {
+   "file": "dd_cs-dark.svg",
+   "png": "dd_cs-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_cs.svg",
+  "png": "dd_cs.png",
+  "script": "figs.py",
+  "wide": false
+ },
+ "dd_dn": {
+  "alt": "normalization curves for increasing total input, and ethyl acetate's 24 responses before and after normalization",
+  "dark": {
+   "file": "dd_dn-dark.svg",
+   "png": "dd_dn-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_dn.svg",
+  "png": "dd_dn.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "decoding": {
+  "alt": "decoding error rises with mixture complexity; the data sit between the Gaussian model and the sparse-sensor model; more receptors help",
+  "dark": {
+   "file": "decoding-dark.svg",
+   "png": "decoding-dark.png"
+  },
+  "dpi": 300,
+  "file": "decoding.svg",
+  "png": "decoding.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "diffuseness": {
+  "alt": "keeping only the strongest responses makes decoding worse; most of the gain is reached by keeping 20-30 percent",
+  "dark": {
+   "file": "diffuseness-dark.svg",
+   "png": "diffuseness-dark.png"
+  },
+  "dpi": 300,
+  "file": "diffuseness.svg",
+  "png": "diffuseness.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "matrices": {
+  "alt": "four 24 by 110 heat maps: the measured responses, a scrambled copy, a Gaussian random matrix and a sparse sensor matrix",
+  "dark": {
+   "file": "matrices-dark.svg",
+   "png": "matrices-dark.png"
+  },
+  "dpi": 300,
+  "file": "matrices.svg",
+  "png": "matrices.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "normalization": {
+  "alt": "correlation matrices of receptors and glomeruli, and decoding error for both",
+  "dark": {
+   "file": "normalization-dark.svg",
+   "png": "normalization-dark.png"
+  },
+  "dpi": 300,
+  "file": "normalization.svg",
+  "png": "normalization.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "pipeline": {
+  "alt": "four bar charts: a sparse odor vector, dense receptor responses, normalized glomeruli, sparse Kenyon cells",
+  "caption": "",
+  "captions": [
+   "A natural odor contains a handful of the many possible molecules: a sparse vector.",
+   "Each receptor binds many molecules: 24 numbers, all of them non-zero. The odor is compressed.",
+   "The antennal lobe divides each glomerulus by the total activity: responses decorrelate.",
+   "A random, expansive projection plus a threshold: about 15 % of 2000 Kenyon cells fire."
+  ],
+  "dark": {
+   "file": "pipeline-dark.svg",
+   "png": "pipeline-dark.png"
+  },
+  "dpi": 300,
+  "file": "pipeline.svg",
+  "kind": "anim",
+  "png": "pipeline.png",
+  "script": "figs.py",
+  "steps": 4,
+  "wide": true
+ },
+ "similarity": {
+  "alt": "distortion falls as receptors are added, its definition from the histogram of distance ratios, and its rise with structure",
+  "dark": {
+   "file": "similarity-dark.svg",
+   "png": "similarity-dark.png"
+  },
+  "dpi": 300,
+  "file": "similarity.svg",
+  "png": "similarity.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "wiring": {
+  "alt": "three connectivity matrices (random, block structured, block structured then permuted) and their singular value spectra",
+  "caption": "",
+  "captions": [
+   "Random wiring: each Kenyon cell samples 8 glomeruli at random.",
+   "Structured: Kenyon cells in group g sample only glomeruli in group g (same weights per cell).",
+   "Permute rows and columns: the structure is hidden, but it is still there.",
+   "The structured matrix puts more of its power into a few directions (larger leading singular values)."
+  ],
+  "dark": {
+   "file": "wiring-dark.svg",
+   "png": "wiring-dark.png"
+  },
+  "dpi": 300,
+  "file": "wiring.svg",
+  "kind": "anim",
+  "png": "wiring.png",
+  "script": "figs.py",
+  "steps": 4,
+  "wide": true
+ }
+}

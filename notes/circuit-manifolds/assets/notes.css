@@ -1,0 +1,293 @@
+/* notes.css -- layout and typography of sci-anim notes. Colours come from themes.css (XPPAUT-Web themes);
+   text size, font and column width from the Display panel (display.js) through data-* on <html>. */
+
+:root {
+  font-size: 100%;
+  --font-body: Charter, 'Bitstream Charter', 'Sitka Text', Cambria, Georgia, serif;
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --col: 40rem;            /* reading column */
+  --margin: 15rem;         /* side-note column (wide screens) */
+  --lh: 1.6;
+  --figbg: #ffffff;        /* publication figures are drawn on white, shown as cards on every theme */
+}
+:root[data-textsize='90'] { font-size: 90% }
+:root[data-textsize='112'] { font-size: 112% }
+:root[data-textsize='125'] { font-size: 125% }
+:root[data-textsize='140'] { font-size: 140% }
+:root[data-width='narrow'] { --col: 34rem }
+:root[data-width='wide'] { --col: 48rem }
+:root[data-spacing='compact'] { --lh: 1.45 }
+:root[data-spacing='airy'] { --lh: 1.8 }
+:root[data-font='system'] { --font-body: var(--font-ui) }
+:root[data-font='stix'] { --font-body: 'STIX Two Text', 'STIXGeneral', Georgia, serif }
+:root[data-font='literata'] { --font-body: 'Literata', Georgia, serif }
+:root[data-font='source'] { --font-body: 'Source Serif 4', Georgia, serif }
+:root[data-font='atkinson'] { --font-body: 'Atkinson Hyperlegible', var(--font-ui) }
+:root[data-font='lexend'] { --font-body: 'Lexend', var(--font-ui) }
+
+* { box-sizing: border-box }
+html { scroll-padding-top: 64px }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); line-height: var(--lh);
+  -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility }
+a { color: var(--accent) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+code, pre, kbd { font-family: var(--font-mono); font-size: .88em }
+:not(pre) > code { background: color-mix(in srgb, var(--fg) 8%, transparent); padding: 1px 4px; border-radius: 4px }
+
+/* ---- toolbar ---------------------------------------------------------------------------- */
+.bar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 12px;
+  background: var(--bar); border-bottom: 1px solid var(--line); font: .875rem/1.3 var(--font-ui) }
+:root[data-theme^='funky'] .bar { border-bottom: 3px solid transparent; border-image: var(--stripe) 1 }
+.bar .brand { font-weight: 600; color: var(--fg); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.bar .right { margin-left: auto; display: flex; gap: 8px; align-items: center }
+.bar details { position: relative }
+.bar summary { list-style: none } .bar summary::-webkit-details-marker { display: none }
+.round { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 50%;
+  background: var(--bg); color: var(--fg); cursor: pointer; padding: 0 }
+.round:hover, details[open] > summary.round { background: var(--panel-bar-active) }
+#tocbtn { display: none }
+.progress { position: absolute; left: 0; bottom: -1px; height: 2px; background: var(--accent); width: 0 }
+
+/* ---- the Display panel ------------------------------------------------------------------- */
+.panel { position: absolute; z-index: 100; top: calc(100% + 6px); right: 0; width: min(310px, calc(100vw - 24px));
+  max-height: calc(100vh - 70px); overflow: auto; padding: 6px; background: var(--bar); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .25) }
+.panel .head { padding: 8px 8px 4px; font-weight: 600; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em }
+.panel .sep { height: 1px; margin: 6px 2px 0; background: var(--line) }
+.panel .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 0 2px }
+.panel button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 5px;
+  background: transparent; color: var(--fg); font: inherit; text-align: left; cursor: pointer }
+.panel button:hover { background: var(--panel-bar-active) }
+.panel .seg button { justify-content: center; border: 1px solid var(--line); padding: 5px 0 }
+.panel .seg button[aria-checked='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
+.panel .list button[aria-checked='true'] { box-shadow: inset 3px 0 0 var(--accent); background: var(--panel-bar) }
+.panel .list small { margin-left: auto; color: var(--muted); font: .75rem var(--font-ui) }
+.swatch { display: inline-flex; width: 34px; height: 18px; overflow: hidden; border: 1px solid rgb(127 127 127 / .5); border-radius: 3px; flex: none }
+.swatch i { flex: 1 }
+@media (pointer: coarse) { .panel button { min-height: 44px } .round { width: 40px; height: 40px } }
+
+/* ---- page layout: contents | text | margin ----------------------------------------------- */
+.page { display: grid; grid-template-columns: minmax(0, 1fr); max-width: calc(var(--col) + var(--margin) + 18rem + 6rem); margin: 0 auto; padding: 0 16px }
+#side { display: none }
+main { min-width: 0; width: 100%; max-width: var(--col); margin: 0 auto; padding: 1.5rem 0 5rem; position: relative }
+@media (min-width: 1100px) {
+  .page { grid-template-columns: 15rem minmax(0, 1fr); gap: 2rem }
+  #side { display: block; position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 80px); overflow: auto;
+    font: .84rem/1.4 var(--font-ui); padding: 1.5rem 0 }
+  main { margin: 0 var(--margin) 0 0; justify-self: center }
+}
+@media (max-width: 1099px) {
+  #tocbtn { display: grid }
+  #side.open { display: block; position: fixed; z-index: 60; top: 48px; left: 0; bottom: 0; width: min(300px, 85vw); overflow: auto;
+    background: var(--bar); border-right: 1px solid var(--line); padding: 1rem; font: .9rem/1.4 var(--font-ui); box-shadow: 8px 0 24px rgb(0 0 0 / .2) }
+}
+#side .side-title { font-weight: 700; margin-bottom: .6rem; color: var(--fg) }
+#side ol { list-style: none; padding: 0; margin: 0 }
+#side li { margin: 0 }
+#side a { display: block; padding: 4px 8px; border-radius: 4px; color: var(--muted); text-decoration: none; border-left: 2px solid transparent }
+#side a:hover { color: var(--fg); background: var(--panel-bar) }
+#side a.on { color: var(--fg); border-left-color: var(--accent); background: var(--panel-bar) }
+#side ol ol a { padding-left: 20px; font-size: .95em }
+
+/* ---- text ---------------------------------------------------------------------------------- */
+.title-block { margin: 1rem 0 2rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line) }
+.title-block h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 .4rem }
+.title-block .sub { color: var(--muted); font-size: 1.1rem; margin: 0 }
+.title-block .meta { color: var(--muted); font: .85rem var(--font-ui); margin-top: .6rem }
+h2 { font-size: 1.55rem; line-height: 1.25; margin: 2.6rem 0 .6rem }
+h3 { font-size: 1.2rem; margin: 1.8rem 0 .4rem }
+h2 .num, h3 .num { color: var(--accent); margin-right: .4em; font-variant-numeric: tabular-nums }
+p, li { hyphens: auto }
+.goals { font: .95rem/1.5 var(--font-ui); background: var(--panel-bar); border-radius: 8px; padding: .8rem 1rem .8rem 2.2rem; margin: 1rem 0 }
+.goals::before { content: 'After these notes you can'; display: block; margin-left: -1.2rem; font-weight: 600; margin-bottom: .2rem }
+table { border-collapse: collapse; margin: 1rem 0; font-size: .95em; display: block; overflow-x: auto }
+th, td { border-bottom: 1px solid var(--line); padding: .35rem .7rem; text-align: left }
+th { font-family: var(--font-ui); font-size: .88em; background: var(--panel-bar) }
+blockquote { margin: 1rem 0; padding: .2rem 1rem; border-left: 3px solid var(--line); color: var(--muted) }
+hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0 }
+
+/* maths */
+.math-display { position: relative; overflow-x: auto; overflow-y: hidden; margin: 1rem 0; padding: .2rem 0 }
+.katex { font-size: 1.08em }
+.katex-error { color: #d23c3c; border-bottom: 2px dotted #d23c3c }
+.eqref { white-space: nowrap }
+
+/* boxes (same kinds as the books); colours mixed from the theme so they work light and dark */
+.box { --k: #2a8e98; margin: 1.4rem 0; padding: .75rem 1rem .8rem; border-radius: 7px; border-left: 4px solid var(--k);
+  background: color-mix(in srgb, var(--k) 9%, var(--bg)) }
+.box > :last-child { margin-bottom: 0 } .box > :first-child { margin-top: 0 }
+.box-title { font: 600 .94rem/1.4 var(--font-ui); margin-bottom: .35rem }
+.box-label { text-transform: uppercase; letter-spacing: .08em; font-size: .75rem; margin-right: .4rem; color: var(--k) }
+.box.def { --k: #2a8e98 } .box.thm { --k: #7a52b3 } .box.idea { --k: #d99a1c } .box.ex { --k: #4f8f3a }
+.box.warn { --k: #c8423a } .box.paper { --k: #3c64b1 } .box.key { --k: #b0306a } .box.recap { --k: #6b8f6b }
+.box.try, .box.note { --k: #8a939c }
+details.box > summary { cursor: pointer; font: 600 .94rem/1.4 var(--font-ui); list-style: none }
+details.box > summary::before { content: '▸ '; color: var(--k) } details.box[open] > summary::before { content: '▾ ' }
+details.box[open] > summary { margin-bottom: .4rem }
+
+/* side notes (Tufte): in the margin on wide screens, a tap-to-open marker on narrow ones */
+.sn-ref { font: .75em var(--font-ui); vertical-align: super; color: var(--accent); cursor: pointer; border: 0; background: none; padding: 0 2px }
+.sidenote { font-size: .85rem; line-height: 1.45; color: var(--muted) }
+.sidenote .sn-num { color: var(--accent); font-weight: 600; margin-right: .3em }
+@media (min-width: 1100px) {
+  .sidenote { float: right; clear: right; width: calc(var(--margin) - 2rem); margin-right: calc(-1 * var(--margin)); margin-top: .2rem; margin-bottom: 1rem }
+  .sn-ref { cursor: default }
+}
+@media (max-width: 1099px) {
+  .sidenote { display: none; margin: .5rem 0 .8rem; padding: .5rem .8rem; background: var(--panel-bar); border-radius: 6px }
+  .sidenote.open { display: block }
+}
+
+/* ---- figures ---------------------------------------------------------------------------- */
+figure { margin: 1.6rem 0; }
+figure .card { background: var(--figbg); border-radius: 6px; padding: 6px; border: 1px solid var(--line) }
+figure.bare .card { background: transparent; border: 0; padding: 0 }
+figure img, figure video, figure svg { display: block; max-width: 100%; height: auto; margin: 0 auto }
+figure.wide { margin-left: 0; margin-right: 0 }
+@media (min-width: 1100px) { figure.wide { margin-right: calc(-1 * var(--margin) + 1rem) } figure.margin { float: right; clear: right; width: calc(var(--margin) - 2rem); margin: .2rem calc(-1 * var(--margin)) 1rem 0 } }
+figcaption { font-size: .88rem; line-height: 1.45; color: var(--muted); margin-top: .5rem }
+figcaption b { color: var(--fg); font-family: var(--font-ui); font-size: .95em }
+.figtools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: .4rem; font: .78rem var(--font-ui) }
+.figtools a, .figtools button { color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; background: none;
+  font: inherit; text-decoration: none; cursor: pointer }
+.figtools a:hover, .figtools button:hover { color: var(--fg); border-color: var(--accent) }
+.tag { display: inline-block; font: .7rem var(--font-ui); padding: 0 6px; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); margin-left: .3em; vertical-align: middle }
+
+/* animations, clips, widgets */
+.anim-ctl { display: flex; align-items: center; gap: 8px; margin-top: .4rem; font: .8rem var(--font-ui) }
+.anim-ctl button { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer }
+.anim-ctl button:hover { border-color: var(--accent) }
+.anim-ctl .stepn { color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums }
+.anim-cap { min-height: 1.5em; font-size: .9rem; color: var(--fg); margin-top: .3rem }
+.widget { width: 100%; aspect-ratio: 4 / 3; border-radius: 6px; background: transparent; border: 1px solid var(--line) !important }
+.widget .JXGtext { color: var(--fg) }
+.widget.jxgbox { background-color: transparent !important; border-radius: 6px }
+figure.widgetfig .card { background: transparent; border: 0; padding: 0 }
+.widget-ctl { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: .5rem; font: .85rem var(--font-ui) }
+.widget-ctl label { display: flex; align-items: center; gap: 6px }
+.widget-ctl input[type=range] { accent-color: var(--accent) }
+.widget-ctl output { font-variant-numeric: tabular-nums; min-width: 3.5em; color: var(--muted) }
+
+/* derivations: one step at a time, with the reason beside each line */
+.derive { margin: 1.4rem 0; border: 1px solid var(--line); border-radius: 8px; padding: .4rem .9rem .7rem; background: color-mix(in srgb, var(--accent) 4%, var(--bg)) }
+.derive-title { font: 600 .9rem var(--font-ui); margin: .3rem 0 .2rem; color: var(--accent) }
+.dstep { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, 13rem); gap: .2rem 1rem; align-items: center; padding: .25rem 0;
+  border-top: 1px dashed color-mix(in srgb, var(--line) 70%, transparent); transition: opacity .35s, transform .35s }
+.dstep:first-of-type { border-top: 0 }
+.dstep .why { font-size: .85rem; color: var(--muted); line-height: 1.35 }
+.dstep .math-display { margin: .2rem 0 }
+.derive.stepping .dstep.hidden { display: none }
+.derive.stepping .dstep.fresh { animation: dfade .5s ease }
+@keyframes dfade { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+@media (max-width: 640px) { .dstep { grid-template-columns: minmax(0, 1fr) } .dstep .why { padding-left: .6rem; border-left: 2px solid var(--line) } }
+
+/* scroll-driven steps: figure sticks while the text steps past */
+.scrolly { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 1.5rem; margin: 2rem 0 }
+.scrolly .sticky { position: sticky; top: 70px; align-self: start }
+.scrolly .step { margin: 0 0 40vh; padding: .8rem 1rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bar); opacity: .45; transition: opacity .3s }
+.scrolly .step:last-child { margin-bottom: 10vh }
+.scrolly .step.is-active { opacity: 1; border-color: var(--accent) }
+@media (min-width: 1100px) { .scrolly { margin-right: calc(-1 * var(--margin) + 1rem) } }
+@media (max-width: 760px) { .scrolly { grid-template-columns: minmax(0, 1fr) } .scrolly .sticky { top: 52px; z-index: 2 } .scrolly .step { margin-bottom: 55vh } }
+
+/* live Python */
+.pycell { margin: 1.4rem 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden }
+.pycell .pyhead { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: var(--panel-bar); font: .78rem var(--font-ui); color: var(--muted) }
+.pycell .pyhead button { margin-left: auto; font: inherit; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); cursor: pointer }
+.pycell textarea { display: block; width: 100%; border: 0; padding: 10px 12px; font: .84rem/1.5 var(--font-mono); background: var(--term-bg); color: var(--term-fg); resize: vertical }
+.pycell .pyout { padding: 8px 12px; font: .82rem/1.45 var(--font-mono); white-space: pre-wrap; background: var(--bg); color: var(--fg); max-height: 22em; overflow: auto }
+.pycell .pyout img { max-width: 100%; background: #fff; border-radius: 4px }
+.pycell .pyout:empty { display: none }
+
+/* code blocks */
+pre { background: var(--term-bg); color: var(--term-fg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.5 }
+
+/* check-your-understanding */
+.refs { font-size: .9rem } .refs li { margin: .3rem 0 }
+.foot { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font: .8rem var(--font-ui) }
+
+/* ---- print / PDF: light, static, no tools -------------------------------------------------- */
+@media print {
+  :root { --bg: #fff; --fg: #111; --muted: #555; --bar: #fff; --line: #ccc; --panel-bar: #f3f3f3; --accent: #1f4e79; --term-bg: #f6f6f6; --term-fg: #111 }
+  .bar, #side, .rtools, .hl-fab, .anim-ctl, .figtools, .widget-ctl, .pycell .pyhead button, .sn-ref { display: none !important }
+  .page { display: block; max-width: none; padding: 0 } main { max-width: none; margin: 0; padding: 0 }
+  .sidenote { display: block !important; float: none; width: auto; margin: .3rem 0 .6rem 1.2rem; font-size: 9pt }
+  figure, .box, .derive, .math-display { break-inside: avoid } h2, h3 { break-after: avoid }
+  .derive.stepping .dstep.hidden { display: grid !important }
+  .scrolly { display: block } .scrolly .sticky { position: static } .scrolly .step { margin: .5rem 0; opacity: 1 }
+  .print-still { display: block !important } .no-print { display: none !important }
+  figure.anim [data-step], figure.anim [data-step] * { opacity: 1 !important; stroke-dashoffset: 0 !important }
+  .anim-cap { display: none }
+  body { font-size: 10.5pt; line-height: 1.45 }
+}
+.print-still { display: none }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }
+#hl-open { position: relative; font-size: 1rem }
+#hl-open .hl-fab-n { position: absolute; top: -4px; right: -6px }
+
+/* light/dark figure pairs: transparent figures drawn twice; the page shows the one matching the theme */
+.th-dark { display: none }
+:root[data-code='dark'] .th-dark { display: block }
+:root[data-code='dark'] .th-light { display: none }
+figure.themed .card { background: transparent; border: 0; padding: 0 }
+figure.themed img, figure.themed svg { margin: 0 auto }
+@media print { .th-dark { display: none !important } .th-light { display: block !important } }
+
+.title-block, .title-block * { overflow-wrap: anywhere }
+
+.widget { overflow: hidden; min-width: 0; contain: inline-size }
+figure.widgetfig, figure.widgetfig .card { min-width: 0 }
+
+/* deep dives: a card in the margin (inline on narrow screens) and a link in the derivation box; pages open in a new tab */
+.deepcard { margin: 1rem 0 1.2rem }
+.deepcard a { display: grid; gap: 3px; padding: .6rem .8rem .65rem; border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  border-radius: 7px; background: color-mix(in srgb, var(--accent) 6%, var(--bg)); text-decoration: none; color: var(--fg) }
+.deepcard a:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 11%, var(--bg)) }
+.deepcard .dk-lab { font: 600 .7rem/1.2 var(--font-ui); letter-spacing: .07em; text-transform: uppercase; color: var(--accent) }
+.deepcard b { font-size: .98rem; line-height: 1.3 }
+.deepcard .dk-sum { font-size: .84rem; line-height: 1.4; color: var(--muted) }
+.deepcard .dk-what { font: .68rem/1.3 var(--font-ui); color: var(--muted); margin-top: 2px }
+@media (min-width: 1100px) {
+  .deepcard { float: right; clear: right; width: calc(var(--margin) - 2rem); margin: .2rem calc(-1 * var(--margin)) 1rem 0 }
+}
+.derive-title { display: flex; justify-content: space-between; align-items: baseline; gap: 10px }
+.deeplink { font: 600 .74rem var(--font-ui); text-decoration: none; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 99px; padding: 2px 9px; white-space: nowrap }
+.deeplink:hover { background: color-mix(in srgb, var(--accent) 12%, transparent) }
+.backlink { display: inline-block; margin: 1rem 0 0; font: .85rem var(--font-ui); text-decoration: none; color: var(--accent) }
+.deep-eyebrow { display: inline-block; font: 600 .72rem var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--accent);
+  border: 1px solid var(--accent); border-radius: 99px; padding: 1px 9px; margin-bottom: .5rem }
+@media print { .deepcard a { border-left-width: 3px } .deeplink, .backlink { display: none } }
+
+/* folded code: closed by default; open to read or copy, nothing runs in the page */
+.codefold { margin: 1.4rem 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bar) }
+.codefold > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 12px;
+  font: .9rem var(--font-ui); color: var(--fg) }
+.codefold > summary::-webkit-details-marker { display: none }
+.codefold > summary::before { content: "▸"; color: var(--accent); width: .8em }
+.codefold[open] > summary::before { content: "▾" }
+.cf-lab { font: 600 .68rem var(--font-ui); letter-spacing: .07em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent);
+  border-radius: 99px; padding: 0 7px }
+.cf-n { margin-left: auto; color: var(--muted); font-size: .78rem }
+.cf-bar { display: flex; justify-content: flex-end; padding: 0 8px 6px; background: var(--bar) }
+.cf-copy { font: .75rem var(--font-ui); padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer }
+.cf-copy:hover { border-color: var(--accent) }
+.codefold pre.cf-code { margin: 0; border-radius: 0; max-height: 34em; overflow: auto; font-size: .84rem }
+/* syntax colours that read on the dark code panel in every theme */
+.cf-code .token.comment { color: #8b949e; font-style: italic }
+.cf-code .token.string, .cf-code .token.triple-quoted-string { color: #a5d6a7 }
+.cf-code .token.keyword, .cf-code .token.builtin { color: #ff9e9e }
+.cf-code .token.number, .cf-code .token.boolean { color: #79c0ff }
+.cf-code .token.function { color: #d2a8ff }
+.cf-code .token.operator, .cf-code .token.punctuation { color: #c9d1d9 }
+@media print { .codefold:not([open]) pre { display: block } .cf-bar { display: none } }
+
+/* stacked derivations (deep dives, or {stack}): the reason sits under its equation, so long maths gets the full width */
+.derive.stack .dstep { grid-template-columns: minmax(0, 1fr) }
+.derive.stack .dstep .why { padding: 0 0 .2rem .8rem; border-left: 2px solid color-mix(in srgb, var(--accent) 40%, transparent) }
+
+/* wide figures start below anything floated in the margin (side notes, deep-dive cards) */
+@media (min-width: 1100px) { figure.wide, .scrolly { clear: right } }
+/* long URLs (DOIs in reference lists) wrap instead of widening the page on phones */
+a { overflow-wrap: anywhere }

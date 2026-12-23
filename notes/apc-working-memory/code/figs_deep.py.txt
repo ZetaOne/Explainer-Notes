@@ -1,0 +1,88 @@
+"""Deep-dive figures: signal detection, AIC, auROC. Imported by figs.py."""
+import numpy as np
+from scipy.stats import norm
+
+import apcwm as W
+from sciviz import notefig as K
+
+
+def sdt():
+    fig, (a, b) = K.figure(wide=True, h=4.2, ncols=2)
+    c = np.linspace(-4, 6, 400)
+    for dp, col in ((0.5, K.GREY), (1.0, K.BLUE), (2.0, K.ACC), (3.0, K.ACC2)):
+        fa, hit = 1 - norm.cdf(c), 1 - norm.cdf(c - dp)
+        a.plot(fa, hit, color=col, label=f"$d'={dp:g}$")
+        b.plot(norm.ppf(np.clip(fa, 1e-4, 1 - 1e-4)), norm.ppf(np.clip(hit, 1e-4, 1 - 1e-4)), color=col)
+    a.plot([0, 1], [0, 1], color=K.LIGHT, ls="--", lw=1.4)
+    a.plot(0.12, 0.78, "o", color=K.INK, ms=9); a.text(0.15, 0.72, "hit 78 %, FA 12 %", fontsize=13)
+    a.set_xlabel("false-alarm rate"); a.set_ylabel("hit rate"); a.set_aspect("equal"); a.legend(loc="lower right", fontsize=12)
+    a.set_title("ROC: one curve per $d'$")
+    b.plot(norm.ppf(0.12), norm.ppf(0.78), "o", color=K.INK, ms=9)
+    b.set_xlim(-3, 3); b.set_ylim(-3, 3); b.set_aspect("equal")
+    b.set_xlabel(r"$z(\mathrm{FA})$"); b.set_ylabel(r"$z(\mathrm{hit})$"); b.set_title("in $z$-units: parallel lines")
+    return fig
+
+
+K.themed("dd_sdt", sdt, wide=True, alt="left: ROC curves for d prime 0.5 to 3, with one example point; right: the same curves after the z transform are parallel straight lines offset by d prime")
+
+
+def aic():
+    rng = np.random.default_rng(4)
+    x = np.sort(rng.uniform(-1, 1, 30)); y = np.sin(2.2 * x) + 0.35 * rng.normal(size=x.size)
+    ks = np.arange(1, 13)
+    rss, a_ = [], []
+    for k in ks:
+        X = np.vander(x, k, increasing=True)
+        b_, r_, r2, ai = W.fit(X, y)
+        rss.append(r_); a_.append(ai)
+    rss, a_ = np.array(rss), np.array(a_)
+    n = x.size
+
+    def f():
+        fig, (a, b) = K.figure(wide=True, h=4.2, ncols=2)
+        a.plot(x, y, "o", color=K.GREY, ms=6)
+        xx = np.linspace(-1, 1, 300)
+        for k, col in ((2, K.ORANGE), (4, K.ACC), (12, K.ACC2)):
+            c = np.linalg.lstsq(np.vander(x, k, increasing=True), y, rcond=None)[0]
+            a.plot(xx, np.vander(xx, k, increasing=True) @ c, color=col, label=f"{k} coefficients")
+        a.set_ylim(-2.2, 2.2); a.set_xlabel("$x$"); a.set_ylabel("$y$"); a.legend(fontsize=12, loc="lower right"); a.set_title("30 noisy points")
+        fitt = n * np.log(rss / n)
+        b.plot(ks, fitt - fitt.min(), color=K.ORANGE, marker="o", label=r"$n\ln(\mathrm{RSS}/n)$: fit")
+        b.plot(ks, 2 * (ks + 1) - 2 * (ks[0] + 1), color=K.GREY, ls="--", label="$2(k+1)$: price")
+        b.plot(ks, a_ - a_.min(), color=K.ACC, marker="o", label="AIC")
+        kb = ks[np.argmin(a_)]
+        b.plot(kb, 0, "o", ms=13, mfc="none", mec=K.ACC2, mew=2.4)
+        b.set_xlabel("number of coefficients $k$"); b.set_ylabel("relative value"); b.legend(fontsize=12); b.set_title(f"AIC picks $k={kb}$")
+        return fig
+    K.themed("dd_aic", f, wide=True, alt="left: a 2-, 4- and 12-coefficient polynomial fitted to 30 noisy points, the last one wiggling through the noise; right: the fit term falls with k, the penalty rises linearly, and AIC has a minimum at a moderate k")
+    return dict(k_best=int(ks[np.argmin(a_)]))
+
+
+AIC_DEMO = aic()
+
+
+def auroc():
+    rng = np.random.default_rng(2)
+    a1 = rng.poisson(rng.gamma(8, 6 / 8, 40)); a2 = rng.poisson(rng.gamma(8, 3.5 / 8, 40))
+    A = float(W.auroc(a1, a2))
+
+    def f():
+        fig, (a, b) = K.figure(wide=True, h=4.2, ncols=2)
+        bins = np.arange(-0.5, max(a1.max(), a2.max()) + 1.5)
+        a.hist(a1, bins, color=K.ACC, alpha=0.7, label="after S1"); a.hist(a2, bins, color=K.ORANGE, alpha=0.6, label="after S2")
+        a.set_xlabel("spikes in a 0.5 s delay window"); a.set_ylabel("trials"); a.legend(); a.set_title("one neuron, 40 + 40 trials")
+        th = np.arange(-1, bins[-1] + 1)[::-1]
+        tpr = [(a1 > t).mean() for t in th]; fpr = [(a2 > t).mean() for t in th]
+        b.fill_between(fpr, tpr, step="post", color=K.ACC, alpha=0.2, lw=0)
+        b.step(fpr, tpr, where="post", color=K.ACC)
+        b.plot([0, 1], [0, 1], color=K.LIGHT, ls="--", lw=1.4)
+        b.set_aspect("equal"); b.set_xlabel("P(count > threshold | S2)"); b.set_ylabel("P(count > threshold | S1)")
+        b.text(0.55, 0.2, f"area = {A:.2f}", fontsize=15, bbox=K.BOX); b.set_title("slide the threshold")
+        return fig
+    K.themed("dd_auroc", f, wide=True, alt="left: spike-count histograms after the two sample odors overlap partly; right: the ROC curve traced by sliding a threshold, with the area under it shaded")
+    return dict(auroc=round(A, 3), mean1=round(float(a1.mean()), 2), mean2=round(float(a2.mean()), 2),
+                mi=round(W.gaussian_mi(a1, a2), 3))
+
+
+AUROC_DEMO = auroc()
+K.numbers(aic_demo=AIC_DEMO, auroc_demo=AUROC_DEMO)

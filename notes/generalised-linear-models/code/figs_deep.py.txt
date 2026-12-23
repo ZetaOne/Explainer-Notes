@@ -1,0 +1,152 @@
+"""Figures and numbers for the deep-dive pages. Called from figs.py: run(K, D, X, FIT, S, GS) -> numbers dict."""
+import numpy as np
+from scipy.special import expit, logit
+from scipy.stats import chi2, norm
+
+from glmlib import Binomial, design, irls, lagged, decay
+
+
+def run(K, D, X, FIT, S, GS):
+    nums = {}
+
+    # ---- exponential family: cumulant functions and variance functions -------------------------------------
+    def expfam():
+        fig, (a, b) = K.figure(wide=True, h=3.9, ncols=2)
+        th = np.linspace(-3, 3, 300)
+        a.plot(th, np.log1p(np.exp(th)), color=K.ACC, label=r"Bernoulli: $\log(1+e^\theta)$")
+        a.plot(th, np.exp(th) / 4, color=K.ORANGE, label=r"Poisson: $e^\theta$ (÷4)")
+        a.plot(th, th ** 2 / 2, color=K.BLUE, label=r"Gaussian: $\theta^2/2$")
+        a.set_xlabel(r"natural parameter $\theta$"); a.set_ylabel(r"$b(\theta)$"); a.legend(fontsize=11); a.set_title("cumulant functions")
+        m = np.linspace(0.01, 0.99, 200)
+        b.plot(m, m * (1 - m), color=K.ACC, label=r"Bernoulli $\mu(1-\mu)$")
+        b.plot(m, m, color=K.ORANGE, label=r"Poisson $\mu$")
+        b.plot(m, m ** 2, color=K.PURPLE, label=r"Gamma $\mu^2$")
+        b.plot(m, np.full_like(m, 0.5), color=K.BLUE, label=r"Gaussian $\sigma^2$ (here 0.5)")
+        b.set_xlabel(r"mean $\mu$"); b.set_ylabel(r"$V(\mu)=b''(\theta)$"); b.legend(fontsize=11); b.set_title("variance functions")
+        return fig
+
+    K.themed("dd_expfam", expfam, wide=True, alt="left: cumulant functions b(theta) for three families; right: their variance functions against the mean")
+
+    # ---- Newton / IRLS on a one-parameter problem ------------------------------------------------------------
+    k, n = float(D["y"].sum()), float(len(D["y"]))
+    th = [0.0]
+    for _ in range(4):
+        p = expit(th[-1]); g = k - n * p; h = n * p * (1 - p)
+        th.append(th[-1] + g / h)
+    nums["newton"] = dict(k=int(k), n=int(n), iterates=[round(t, 4) for t in th], mle=round(float(logit(k / n)), 4))
+
+    def newton():
+        fig, ax = K.figure(h=4.4)
+        tg = np.linspace(-0.5, 3.2, 300)
+        nl = lambda t: -(k * t - n * np.log1p(np.exp(t)))
+        ax.plot(tg, nl(tg), color=K.INK, lw=3, label="negative log-likelihood")
+        cols = [K.ORANGE, K.ACC, K.PURPLE]
+        for i, t0 in enumerate(th[:3]):
+            p = expit(t0); g = -(k - n * p); h = n * p * (1 - p)
+            q = nl(t0) + g * (tg - t0) + 0.5 * h * (tg - t0) ** 2
+            ax.plot(tg, q, color=cols[i], ls="--", lw=2, label=f"quadratic at step {i}")
+            ax.plot(t0, nl(t0), "o", color=cols[i], ms=9)
+            ax.annotate("", xy=(th[i + 1], nl(th[i + 1])), xytext=(t0, nl(t0)), arrowprops=dict(arrowstyle="-|>", color=cols[i], lw=1.6))
+        ax.set_ylim(nl(th[-1]) - 40, nl(th[-1]) + 600); ax.set_xlabel(r"intercept $\beta_0$ (log-odds)"); ax.set_ylabel("NLL")
+        ax.legend(fontsize=11, loc="upper right"); ax.set_title("Newton steps jump to the minimum of each quadratic")
+        return fig
+
+    K.themed("dd_newton", newton, alt="negative log-likelihood with successive quadratic approximations; each Newton step moves to the minimum of the current quadratic")
+
+    # ---- likelihood-ratio statistic under the null ----------------------------------------------------------
+    rng = np.random.default_rng(21)
+    X0, _ = design(D, ["match", "decay"])
+    f0 = irls(X0, D["y"], Binomial())
+    p0 = f0["mu"]
+    stats = []
+    for _ in range(1000):
+        ysim = (rng.random(len(p0)) < p0).astype(float)
+        a = irls(X0, ysim, Binomial()); b = irls(X, ysim, Binomial())
+        stats.append(a["dev"] - b["dev"])
+    stats = np.array(stats)
+    nums["lrt_null"] = dict(B=1000, frac_over=round(float(np.mean(stats > chi2.ppf(0.95, 1))), 3), crit=round(float(chi2.ppf(0.95, 1)), 2),
+                            mean=round(float(stats.mean()), 3))
+
+    def lrt():
+        fig, ax = K.figure(h=4.0)
+        ax.hist(stats, bins=np.linspace(0, 10, 31), density=True, color=K.ACC, alpha=0.55, label="simulated under the null (1000 data sets)")
+        x = np.linspace(0.05, 10, 300)
+        ax.plot(x, chi2.pdf(x, 1), color=K.INK, lw=2.6, label=r"$\chi^2_1$ density")
+        ax.axvline(chi2.ppf(0.95, 1), color=K.ACC2, ls="--", lw=2); ax.text(chi2.ppf(0.95, 1) + 0.15, 0.9, "5 % critical value 3.84", color=K.ACC2, fontsize=12)
+        ax.set_xlabel("deviance difference"); ax.set_ylabel("density"); ax.set_ylim(0, 1.2); ax.legend(fontsize=11)
+        ax.set_title("Wilks' theorem in practice")
+        return fig
+
+    K.themed("dd_lrt", lrt, alt="histogram of simulated deviance differences under the null hypothesis, matching a chi-squared density with one degree of freedom")
+
+    # ---- bootstrap and permutation ------------------------------------------------------------------------------
+    rng = np.random.default_rng(5)
+    nt = len(D["y"])
+    boots = []
+    for _ in range(500):
+        ii = rng.integers(0, nt, nt)
+        boots.append(irls(X[ii], D["y"][ii], Binomial())["beta"][3])
+    boots = np.array(boots)
+    lo, hi = np.percentile(boots, [2.5, 97.5])
+    w = FIT["beta"][3]; se = FIT["se"][3]
+    perm = []
+    for _ in range(500):
+        L = rng.permutation(D["laser"])
+        Xp = np.column_stack([X[:, :3], L * decay(D["delay"])])
+        perm.append(irls(Xp, D["y"], Binomial())["beta"][3])
+    perm = np.array(perm)
+    pval = float((np.sum(np.abs(perm) >= abs(w)) + 1) / (len(perm) + 1))
+    nums["resampling"] = dict(B=500, est=round(float(w), 4), wald=[round(float(w - 1.96 * se), 4), round(float(w + 1.96 * se), 4)],
+                              boot=[round(float(lo), 4), round(float(hi), 4)], boot_sd=round(float(boots.std()), 4), wald_se=round(float(se), 4),
+                              perm_p=round(pval, 4), perm_max=round(float(np.abs(perm).max()), 4))
+
+    def resampling():
+        fig, (a, b) = K.figure(wide=True, h=3.9, ncols=2)
+        a.hist(boots, bins=30, density=True, color=K.ACC, alpha=0.55, label="500 bootstrap refits")
+        xg = np.linspace(boots.min(), boots.max(), 200)
+        a.plot(xg, norm.pdf(xg, w, se), color=K.INK, lw=2.4, label="Wald normal approximation")
+        for v in (lo, hi):
+            a.axvline(v, color=K.ACC2, ls="--", lw=2)
+        a.set_xlabel("laser × decay coefficient"); a.set_ylabel("density"); a.legend(fontsize=10.5); a.set_title("bootstrap: resample trials, refit")
+        b.hist(perm, bins=30, color=K.GREY, alpha=0.7, label="500 refits with shuffled laser labels")
+        b.axvline(w, color=K.ACC2, lw=3, label="observed")
+        b.set_xlabel("laser × decay coefficient"); b.set_ylabel("count"); b.legend(fontsize=10.5); b.set_title("permutation: break the link, refit")
+        return fig
+
+    K.themed("dd_resampling", resampling, wide=True, alt="left: bootstrap distribution of a coefficient with its percentile interval and the Wald normal curve; right: permutation null distribution far from the observed value")
+
+    # ---- point process: rate, spikes and time rescaling -----------------------------------------------------------
+    mu = GS["mu"]; y = S["y"]
+    spk = np.where(y > 0)[0]
+    # continuous-time rescaling of binned counts: the rate is constant within a bin, so each spike is placed at a
+    # uniform position inside its bin and the integrated intensity is interpolated there
+    rr = np.random.default_rng(8)
+    bins = np.repeat(np.arange(len(y)), y.astype(int))
+    frac = rr.random(len(bins))
+    cum0 = np.concatenate([[0.0], np.cumsum(mu)])
+    Lam = np.sort(cum0[bins] + frac * mu[bins])
+    taus = np.diff(Lam)
+    z = np.sort(1 - np.exp(-taus))
+    m = len(z)
+    u = (np.arange(1, m + 1) - 0.5) / m
+    ks = float(np.max(np.abs(z - u)))
+    band = 1.36 / np.sqrt(m)
+    nums["rescaling"] = dict(n_isi=int(m), ks=round(ks, 4), band=round(float(band), 4))
+
+    def pointproc():
+        fig, (a, b) = K.figure(wide=True, h=3.9, ncols=2, gridspec_kw=dict(width_ratios=[1.4, 1]))
+        t0, t1 = 2000, 2300
+        tt = np.arange(t0, t1)
+        a.plot(tt, mu[t0:t1], color=K.ACC, label=r"fitted rate $\lambda_t\,\Delta$")
+        st = spk[(spk >= t0) & (spk < t1)]
+        a.vlines(st, -0.12, -0.02, color=K.INK, lw=2, label="spikes")
+        a.set_xlabel("time (bins)"); a.set_ylabel("expected count per bin"); a.legend(fontsize=11); a.set_title("conditional intensity and spikes")
+        b.plot(u, z, color=K.ACC, lw=2.6, label="rescaled intervals")
+        b.plot([0, 1], [0, 1], color=K.INK, lw=1.6)
+        b.fill_between([0, 1], [-band, 1 - band], [band, 1 + band], color=K.GREY, alpha=0.25, lw=0, label="95 % band")
+        b.set_xlim(0, 1); b.set_ylim(0, 1); b.set_xlabel("uniform quantile"); b.set_ylabel("empirical quantile"); b.legend(fontsize=11, loc="upper left")
+        b.set_title("time-rescaling check")
+        return fig
+
+    K.themed("dd_pointproc", pointproc, wide=True, alt="left: fitted firing rate over time with spike times; right: a Kolmogorov-Smirnov plot of rescaled intervals inside the 95 percent band")
+    return nums

@@ -1,0 +1,153 @@
+"""Figures and numbers for the deep-dive pages (deep/*.md). Called from figs.py: run(K_) -> numbers dict."""
+import numpy as np
+from matplotlib.patches import Polygon
+
+EG = np.euler_gamma
+
+
+def digamma(x):
+    x = np.asarray(x, float).copy(); acc = np.zeros_like(x)
+    while (x < 6).any():
+        s = x < 6; acc[s] -= 1 / x[s]; x[s] += 1
+    x2 = 1 / (x * x)
+    return acc + np.log(x) - 0.5 / x - x2 * (1 / 12 - x2 * (1 / 120 - x2 * (1 / 252 - x2 * (1 / 240 - x2 / 132))))
+
+
+# ---- the 2-receptor, 3-odor toy used by two deep dives ---------------------------------------------
+TW = np.array([[3, 0.5, 2], [0.5, 3, 2.0]]); TNU = np.array([0.5, 0.5]); TA0, TB0 = 1 / 3, 2.0
+TBETA = TB0 / (1 + TB0 * TW.sum(0))
+
+
+def toy_run(r, it=400, lam=0.1):
+    c = TA0 * TBETA.copy(); path, cs = [], []
+    for _ in range(it):
+        F = TBETA * np.exp(digamma(c / TBETA))
+        c = c + lam * (TBETA * TA0 + TBETA * F * ((r / (TNU + TW @ F)) @ TW) - c)
+        F = TBETA * np.exp(digamma(c / TBETA))
+        path.append(TNU + TW @ F); cs.append(c.copy())
+    return np.array(cs), np.array(path)
+
+
+def run(K_):
+    nums = {}
+    # ---- poisson-split: the credit split ------------------------------------------------------------
+    lam = np.array([0.5, 2.0, 1.0]); r = 6; p = lam / lam.sum()
+    rng = np.random.default_rng(0); Ssim = rng.poisson(lam, (400000, 3)); m = Ssim.sum(1) == r
+    sim = Ssim[m].mean(0)
+    nums["split"] = dict(rates=lam.tolist(), r=r, shares=np.round(p, 3).tolist(), expected=np.round(r * p, 2).tolist(),
+                         sim=np.round(sim, 2).tolist(), n_sim=int(m.sum()), total_rate=float(lam.sum()), n_draws=400000)
+
+    def split():
+        fig, (a, b) = K_.figure(wide=True, h=3.8, ncols=2, gridspec_kw=dict(width_ratios=[1.25, 1]))
+        names = ["background", "odor A", "odor B"]; cols = [K_.GREY, K_.ACC, K_.ORANGE]
+        left = 0
+        for n_, v, cl in zip(names, r * p, cols):
+            a.barh([1], [v], left=left, color=cl, height=0.5); a.text(left + v / 2, 1, f"{v:.2f}", ha="center", va="center", color=K_.BG, fontsize=13)
+            left += v
+        left = 0
+        for n_, v, cl in zip(names, lam, cols):
+            a.barh([0], [v], left=left, color=cl, height=0.5, alpha=0.55); a.text(left + v / 2, 0, f"{v:g}", ha="center", va="center", fontsize=13)
+            left += v
+        a.set_yticks([0, 1], ["rates $\\lambda$", "credit for\n$r=6$ spikes"]); a.set_xlabel("spikes"); a.set_title("rates, then shares of the count")
+        for n_, cl, x in zip(names, cols, [0.05, 0.55, 0.95]):
+            a.text(x, 1.12, n_, transform=a.transAxes, color=cl, ha="center", fontsize=13)
+        a.spines["left"].set_visible(False); a.set_ylim(-0.5, 1.6)
+        # simplex of shares
+        V = np.array([[0, 0], [1, 0], [0.5, np.sqrt(3) / 2]])
+        b.add_patch(Polygon(V, closed=True, fill=False, ec=K_.SPINE, lw=1.6))
+        for v, n_, cl, off in zip(V, names, cols, [(-0.02, -0.09), (0.02, -0.09), (0, 0.04)]):
+            b.text(v[0] + off[0], v[1] + off[1], n_, color=cl, ha="center", fontsize=13)
+        pt = p @ V
+        b.plot(*pt, "o", color=K_.ACC2, ms=11)
+        b.text(pt[0] + 0.05, pt[1] + 0.02, f"$p=({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f})$", color=K_.ACC2, fontsize=13)
+        b.set_aspect("equal"); b.axis("off"); b.set_xlim(-0.12, 1.12); b.set_ylim(-0.15, 0.95); b.set_title("the shares live on a simplex")
+        return fig
+
+    K_.themed("dd_split", split, wide=True, alt="left: the three rates and the expected credit for 6 spikes; right: the share vector as a point in a triangle")
+
+    # ---- gamma-digamma ---------------------------------------------------------------------------------
+    xs = np.geomspace(0.03, 30, 400)
+    tab = {f"{x:g}": dict(F=float(np.exp(digamma(np.array([x]))[0])), half_sq=x * x / 2, minus_half=x - 0.5) for x in (0.1, 0.2, 1 / 3, 0.5, 1, 2, 5)}
+    nums["digamma"] = {k: {kk: round(vv, 5) for kk, vv in v.items()} for k, v in tab.items()}
+    nums["digamma_ratio_0p1"] = round(0.1 ** 2 / 2 / float(np.exp(digamma(np.array([0.1]))[0])), 0)
+
+    def dig():
+        fig, ax = K_.figure(h=4.4)
+        ax.loglog(xs, np.exp(digamma(xs)), color=K_.ACC, lw=3, label=r"$e^{\psi(x)}$ (exact)")
+        ax.loglog(xs, xs ** 2 / 2, color=K_.ORANGE, ls="--", label=r"$x^2/2$ (paper, $x<1$)")
+        xl = xs[xs > 0.55]; ax.loglog(xl, xl - 0.5, color=K_.BLUE, ls="--", label=r"$x-\frac{1}{2}$ ($x\geq 1$)")
+        ax.loglog(xs, np.exp(-EG - 1 / xs), color=K_.GREY, ls=":", label=r"$e^{-\gamma-1/x}$ ($x\to0$)")
+        ax.axvline(1 / 3, color=K_.LIGHT, lw=1.6); ax.text(1 / 3 * 1.08, 3e-6, r"rest: $\bar c/\beta=\alpha_0$", fontsize=12.5)
+        ax.set_ylim(1e-6, 40); ax.set_xlabel(r"$x=\bar c_j/\beta_j$"); ax.set_ylabel(r"$F_j/\beta_j=e^{\psi(x)}$"); ax.legend(loc="lower right", fontsize=11.5)
+        ax.set_title("credit weight versus belief")
+        return fig
+
+    K_.themed("dd_digamma", dig, alt="log-log plot of exp(digamma(x)) with the approximations x^2/2, x-1/2 and exp(-gamma-1/x)")
+
+    # ---- variational: exact 2-odor posterior vs the factorised gamma (toy, alpha0 = 1 for visibility) --------
+    W2 = np.array([[3.0, 1.8], [1.5, 3.0]]); nu2 = np.array([0.5, 0.5]); r2 = np.array([7.0, 4.0]); a0v, b0v = 1.0, 2.0
+    g = np.linspace(0.002, 3.2, 360); C1, C2 = np.meshgrid(g, g)
+    rate = nu2[:, None, None] + W2[:, 0, None, None] * C1 + W2[:, 1, None, None] * C2
+    logp = (r2[:, None, None] * np.log(rate) - rate).sum(0) + (a0v - 1) * (np.log(C1) + np.log(C2)) - (C1 + C2) / b0v
+    P = np.exp(logp - logp.max()); P /= P.sum()
+    ex_mean = [float((P * C1).sum()), float((P * C2).sum())]
+    ex_cov = float((P * (C1 - ex_mean[0]) * (C2 - ex_mean[1])).sum())
+    ex_corr = ex_cov / np.sqrt((P * (C1 - ex_mean[0]) ** 2).sum() * (P * (C2 - ex_mean[1]) ** 2).sum())
+    bv = b0v / (1 + b0v * W2.sum(0)); c = a0v * bv.copy()
+    for _ in range(3000):
+        F = bv * np.exp(digamma(c / bv)); c = c + 0.05 * (bv * a0v + bv * F * ((r2 / (nu2 + W2 @ F)) @ W2) - c)
+    from math import lgamma
+    def lgam(x, a, b): return (a - 1) * np.log(x) - x / b - lgamma(a) - a * np.log(b)
+    Q = np.exp(lgam(C1, c[0] / bv[0], bv[0]) + lgam(C2, c[1] / bv[1], bv[1])); Q /= Q.sum()
+    nums["meanfield"] = dict(exact_mean=np.round(ex_mean, 2).tolist(), exact_corr=round(float(ex_corr), 2), q_mean=np.round(c, 2).tolist(),
+                             q_sd=np.round(np.sqrt(c * bv), 2).tolist(), beta=np.round(bv, 3).tolist(), r=r2.tolist())
+
+    def meanfield():
+        fig, ax = K_.figure(h=4.8)
+        lv = lambda Z: np.quantile(Z[Z > 0], [0.80, 0.95, 0.99])
+        ax.contourf(C1, C2, P, levels=list(lv(P)) + [P.max()], colors=[K_.ACC], alpha=0.25)
+        ax.contour(C1, C2, P, levels=lv(P), colors=[K_.ACC], linewidths=2.2)
+        ax.contour(C1, C2, Q, levels=lv(Q), colors=[K_.ORANGE], linewidths=2.2, linestyles="--")
+        ax.plot(*ex_mean, "o", color=K_.ACC, ms=9); ax.plot(*c, "s", color=K_.ORANGE, ms=8)
+        ax.text(0.97, 0.95, f"exact posterior\n(correlation {ex_corr:.2f})", transform=ax.transAxes, ha="right", va="top", color=K_.ACC, fontsize=13, bbox=K_.BOX)
+        ax.text(0.97, 0.72, "factorised gamma $q_1q_2$", transform=ax.transAxes, ha="right", va="top", color=K_.ORANGE, fontsize=13, bbox=K_.BOX)
+        ax.set_xlabel("$c_1$"); ax.set_ylabel("$c_2$"); ax.set_xlim(0, 3.2); ax.set_ylim(0, 3.2); ax.set_aspect("equal")
+        ax.set_title("two overlapping odors, one sniff")
+        return fig
+
+    K_.themed("dd_meanfield", meanfield, alt="contours of the exact two-odor posterior, tilted (negative correlation), and of the axis-aligned factorised approximation")
+
+    # ---- explaining away: 2 receptors, 3 odors; the update's path in receptor space -----------------------
+    rE = np.array([4.0, 4.0]); csE, pathE = toy_run(rE)
+    nums["toy"] = dict(W=TW.tolist(), beta=np.round(TBETA, 3).tolist(), r=rE.tolist(), cbar=np.round(csE[-1], 2).tolist(),
+                       pred=np.round(pathE[-1], 2).tolist(),
+                       cbar_61=np.round(toy_run(np.array([6.0, 1.0]))[0][-1], 2).tolist(),
+                       cbar_77=np.round(toy_run(np.array([7.0, 7.0]))[0][-1], 2).tolist())
+
+    def explain():
+        fig, ax = K_.figure(h=5.0)
+        cols = [K_.ACC, K_.ORANGE, K_.PURPLE]
+        arts = []
+        LEN, LAB = [1.5, 1.5, 2.3], [(0.55, -0.35), (-0.75, 0.15), (0.35, 0.15)]   # odor 3 runs past the (4, 4) sniff; labels clear of it
+        for j, cl in enumerate(cols):
+            tip = TNU + TW[:, j] * LEN[j]
+            a = ax.annotate("", xy=tip, xytext=TNU, arrowprops=dict(arrowstyle="-|>", color=cl, lw=2.6, mutation_scale=18))
+            t = ax.text(tip[0] + LAB[j][0], tip[1] + LAB[j][1], f"odor {j + 1}", color=cl, fontsize=14, ha="center")
+            arts += [a, t]
+        K_.step(arts, 1)
+        K_.step([ax.plot(*rE, "*", ms=20, color=K_.INK)[0], ax.text(rE[0] - 0.25, rE[1] + 0.3, "one sniff $\\vec r$", fontsize=14, ha="right")], 2)
+        K_.step(ax.plot(pathE[:, 0], pathE[:, 1], color=K_.ACC2, lw=2.6)[0], 3)
+        end = pathE[-1]
+        K_.step([ax.plot(*end, "o", color=K_.ACC2, ms=10)[0],
+                 ax.text(end[0] - 0.2, end[1] - 0.55, "prediction: odor 3 alone", color=K_.ACC2, fontsize=13.5, ha="right", bbox=K_.BOX)], 4)
+        ax.plot(*TNU, "o", color=K_.GREY, ms=6); ax.text(TNU[0] + 0.12, TNU[1] - 0.4, "background", color=K_.GREY, fontsize=12)
+        ax.set_xlim(0, 7); ax.set_ylim(0, 7); ax.set_aspect("equal")
+        ax.set_xlabel("receptor 1 count"); ax.set_ylabel("receptor 2 count")
+        return fig
+
+    K_.themed("dd_explain", explain, kind="anim", alt="receptor plane with three odor directions; a sniff at (4,4); the prediction path heads along odor 3",
+              captions=["Three odors: each is a direction in receptor space (odor 3 drives both receptors).",
+                        "One sniff: 4 spikes on each receptor. Odor 3 alone, or odors 1 and 2 together, could explain it.",
+                        "The update moves the prediction towards the sniff, giving credit multiplicatively.",
+                        "The sparse prior settles the tie: one odor (3) beats two, and the others are explained away."])
+    return nums

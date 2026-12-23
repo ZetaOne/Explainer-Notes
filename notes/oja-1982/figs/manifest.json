@@ -1,0 +1,105 @@
+{
+ "dd_circle": {
+  "alt": "unit circle coloured by output variance with tangential flow arrows towards plus and minus e1; right, the angular speed crosses zero at the four eigen-directions",
+  "dark": {
+   "file": "dd_circle-dark.svg",
+   "png": "dd_circle-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_circle.svg",
+  "png": "dd_circle.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "dd_firstorder": {
+  "alt": "the Hebbian step leaves the unit circle; normalising brings it back; Oja's rule lands almost on the same point",
+  "dark": {
+   "file": "dd_firstorder-dark.svg",
+   "png": "dd_firstorder-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_firstorder.svg",
+  "png": "dd_firstorder.png",
+  "script": "figs.py",
+  "wide": false
+ },
+ "hebb_vs_oja": {
+  "alt": "Hebbian path running off the plot, Oja path ending on the unit circle",
+  "caption": "Hebb and Oja from the same start.",
+  "captions": [
+   "The inputs.",
+   "Hebb's rule.",
+   "Oja's rule.",
+   "The unit circle."
+  ],
+  "dark": {
+   "file": "hebb_vs_oja-dark.svg",
+   "png": "hebb_vs_oja-dark.png"
+  },
+  "dpi": 300,
+  "file": "hebb_vs_oja.svg",
+  "kind": "anim",
+  "png": "hebb_vs_oja.png",
+  "script": "figs.py",
+  "steps": 4,
+  "wide": false
+ },
+ "learning": {
+  "alt": "input cloud, unit circle, principal axis, start point, learning path, end point",
+  "caption": "",
+  "captions": [
+   "Inputs $\\vec x$: a cloud stretched along one direction.",
+   "The unit circle, $\\|\\vec w\\|=1$.",
+   "The principal axis $\\vec e_1$: the direction of largest variance.",
+   "The weights start somewhere arbitrary.",
+   "Each input nudges $\\vec w$; the path curls onto the circle and slides towards $\\vec e_1$.",
+   "It ends on the principal axis, at unit length: the neuron has found the first principal component."
+  ],
+  "dark": {
+   "file": "learning-dark.svg",
+   "png": "learning-dark.png"
+  },
+  "dpi": 300,
+  "file": "learning.svg",
+  "kind": "anim",
+  "png": "learning.png",
+  "script": "figs.py",
+  "steps": 6,
+  "wide": false
+ },
+ "oja_play": {
+  "dark": {
+   "png": "oja_play-dark.png"
+  },
+  "dpi": 300,
+  "kind": "widget-still",
+  "png": "oja_play.png",
+  "script": "figs.py"
+ },
+ "race": {
+  "alt": "left: input cloud with Oja's weight path ending on the principal axis; right: Hebbian weight length grows exponentially while Oja's settles at 1",
+  "dark": {
+   "file": "race-dark.svg",
+   "png": "race-dark.png"
+  },
+  "dpi": 300,
+  "file": "race.svg",
+  "png": "race.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "spin": {
+  "alt": "the weight arrow swings onto the principal axis and stops at unit length",
+  "dark": {
+   "file": "spin_still-dark.png",
+   "gif": "spin-dark.webp",
+   "still": "spin_still-dark.png"
+  },
+  "dpi": 300,
+  "file": "spin_still.png",
+  "gif": "spin.webp",
+  "script": "figs.py",
+  "still": "spin_still.png",
+  "wide": false
+ }
+}

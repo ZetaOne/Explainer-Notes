@@ -1,0 +1,86 @@
+"""Figures and numbers for the deep-dive pages. Called from figs.py: run(K, ctx) -> numbers dict."""
+import numpy as np
+
+
+def run(K, c):
+    D, F, B6, DIFFS, decay, TAU = c["D"], c["F"], c["B6"], c["DIFFS"], c["decay"], c["TAU"]
+    nums = {}
+
+    # ---- AIC and bootstrap: the two resampled differences --------------------------------------------
+    dd = B6[:, 3] - B6[:, 2]
+
+    def boot():
+        fig, (a, b) = K.figure(wide=True, h=3.8, ncols=2)
+        a.hist(DIFFS, bins=30, color=K.ACC, alpha=0.85)
+        a.axvline(0, color=K.INK, lw=1.6); a.axvline(DIFFS.mean(), color=K.RED, lw=2.4)
+        a.set_xlabel("AIC(#5) − AIC(#6)"); a.set_ylabel("bootstrap samples"); a.set_title("which model wins, resample by resample")
+        b.hist(dd, bins=30, color=K.PURPLE, alpha=0.85)
+        b.axvline(0, color=K.INK, lw=1.6); b.axvline(dd.mean(), color=K.RED, lw=2.4)
+        b.set_xlabel(r"$b_{\rm perturb} - b_{\rm delay}$"); b.set_title("perturbation versus delay coefficient")
+        return fig
+
+    K.themed("dd_boot", boot, wide=True, alt="bootstrap histograms: the AIC difference straddles zero, as does the difference of the two coefficients")
+    nums["dd_boot"] = dict(aic_sd=round(float(DIFFS.std()), 1), b_sd=round(float(dd.std()), 3))
+
+    # ---- memory-decay transform -----------------------------------------------------------------------
+    t = np.linspace(0, 40, 400)
+    delays = [0.2, 5, 8, 12]
+    nums["decay_at"] = {f"{x:g}": round(float(decay(x)), 2) for x in delays + [TAU, 40]}
+    nums["decay_frac_tau"] = round(float(1 - np.exp(-1)), 3)
+
+    def dec():
+        fig, (a, b) = K.figure(wide=True, h=3.8, ncols=2)
+        a.plot(t, decay(t), color=K.ACC)
+        a.axhline(50, color=K.LIGHT, ls="--", lw=1.4); a.axvline(TAU, color=K.LIGHT, ls=":", lw=1.4)
+        a.text(TAU + 0.6, 6, r"$\tau = 21.37$ s", fontsize=12.5)
+        for x in delays:
+            a.plot(x, decay(x), "o", color=K.RED, ms=8)
+        a.set_xlabel("delay $t$ (s)"); a.set_ylabel(r"$50-50\,e^{-t/\tau}$"); a.set_title("the transform")
+        b0, bd = F[6]["b"][0], F[6]["b"][2]
+        b.plot(t, b0 + bd * decay(t), color=K.BLUE, label="model #6, non-match, no perturbation")
+        b.plot(t, b0 + bd * 50 + 0 * t, color=K.LIGHT, ls="--", lw=1.4, label="asymptote")
+        for x in delays:
+            sel = (np.isclose(D["delay"], x)) & (D["match"] == 0) & (D["pdelay"] == 0)
+            if sel.any():
+                b.plot(x, D["y"][sel].mean(), "s", color=K.INK, ms=8)
+        b.set_xlabel("delay $t$ (s)"); b.set_ylabel("correct rate (%)"); b.legend(fontsize=11, loc="lower left"); b.set_title("decay of performance")
+        return fig
+
+    K.themed("dd_decay", dec, wide=True, alt="left: the transform rises from 0 towards 50 with time constant 21.37 s; right: the predicted correct rate decays exponentially towards an asymptote")
+    nums["asymptote"] = round(float(F[6]["b"][0] + F[6]["b"][2] * 50), 2)
+
+    # ---- coding and marginality -----------------------------------------------------------------------
+    R = c["recoded"]; M = c["marginal"]
+
+    def coding():
+        fig, (a, b) = K.figure(wide=True, h=3.7, ncols=2)
+        labs = ["#6, 0/1 coding", "#6, ±1 coding", "#6 + lower-order terms"]
+        aics = [F[6]["aic"], R["aic"], M["aic"]]; r2s = [F[6]["r2"], R["r2"], M["r2"]]
+        cols = [K.ACC, K.ORANGE, K.PURPLE]
+        a.bar(range(3), aics, color=cols); a.set_xticks(range(3), labs, rotation=12, fontsize=11); a.set_ylim(480, 520); a.set_ylabel("AIC")
+        b.bar(range(3), r2s, color=cols); b.set_xticks(range(3), labs, rotation=12, fontsize=11); b.set_ylim(0, 0.7); b.set_ylabel("$r^2$")
+        for ax, v in ((a, aics), (b, r2s)):
+            for i, x in enumerate(v):
+                ax.text(i, x, f"{x:.3g}" if x < 1 else f"{x:.1f}", ha="center", va="bottom", fontsize=12)
+        return fig
+
+    K.themed("dd_coding", coding, wide=True, alt="model 6 fits differently when laser and genotype are coded plus or minus one; with all lower-order terms the fit is better but AIC is worse")
+
+    # ---- logistic: variance and ceiling -----------------------------------------------------------------
+    LG = c["LG"]
+
+    def logit():
+        fig, (a, b) = K.figure(wide=True, h=3.7, ncols=2)
+        p = np.linspace(0.5, 1, 200)
+        a.plot(100 * p, 100 * np.sqrt(p * (1 - p) / 80), color=K.ORANGE, label="binomial s.d., 80 trials")
+        a.axhline(F[6]["rss"] ** 0.5 / np.sqrt(D["n"] - 4), color=K.BLUE, ls="--", label="linear model: one s.d.")
+        a.set_xlabel("correct rate (%)"); a.set_ylabel("s.d. of a rate (%)"); a.legend(fontsize=11); a.set_title("noise shrinks near the ceiling")
+        eta = D["y"] / 100
+        b.plot(F[6]["yhat"], D["y"] - F[6]["yhat"], "o", ms=6, color=K.BLUE, alpha=0.75, label="linear")
+        b.plot(100 * LG["mu"], D["y"] - 100 * LG["mu"], "s", ms=5, color=K.ORANGE, alpha=0.75, label="logistic")
+        b.axhline(0, color=K.LIGHT, lw=1.4); b.set_xlabel("fitted (%)"); b.set_ylabel("residual (%)"); b.legend(fontsize=11)
+        b.set_title("residuals of the two fits")
+        return fig
+
+    K.themed("dd_logit", logit, wide=True, alt="left: binomial standard deviation falls towards 100 percent while the linear model assumes one constant spread; right: residuals of both fits")
+    return nums

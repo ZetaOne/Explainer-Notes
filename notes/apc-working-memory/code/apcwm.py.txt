@@ -1,0 +1,260 @@
+"""Simulated data and the analyses of Zhang et al. (2019), eLife 8:e43191.
+
+The paper's recordings and behaviour are on Dryad (doi:10.5061/dryad.dt5h4m1) and are not on this machine.
+Everything here is SIMULATED: generative models whose parameters are set from numbers printed in the paper,
+analysed with the paper's methods (signal detection, mixed-ANOVA interaction, permutation tests, GLM + AIC,
+auROC, SVM and cross-temporal decoding). The figures therefore show how the methods behave, not the data.
+"""
+from __future__ import annotations
+
+import numpy as np
+from scipy.stats import norm
+
+_trapz = getattr(np, "trapezoid", None) or np.trapz   # numpy < 2 has only trapz
+
+TAU = 21.37            # s, exponential fit of correct rate against delay (paper Fig. 1d)
+P0 = 0.47              # our choice: amplitude above chance, so that P(5 s) ~ 0.87
+
+
+# ---- behaviour ----------------------------------------------------------------------------------
+def forgetting(d, p0=P0, tau=TAU):
+    """correct rate against delay: chance (0.5) plus an exponentially decaying memory term"""
+    return 0.5 + p0 * np.exp(-np.asarray(d, float) / tau)
+
+
+def dprime(hit, fa):
+    """sensitivity index d' = z(hit) - z(false alarm)"""
+    return norm.ppf(hit) - norm.ppf(fa)
+
+
+def opto_mice(delay=12.0, n_chr2=11, n_ctrl=10, drop=0.10, light=0.02, sd_mouse=0.045, sd_eff=0.055, seed=4):
+    """per-mouse correct rates (laser off, laser on) for ChR2 and control mice.
+    drop: extra loss in ChR2 mice with the laser on; light: small loss in both groups (the light itself)."""
+    rng = np.random.default_rng(seed)
+    base = forgetting(delay)
+
+    def group(n, extra):
+        off = np.clip(base + rng.normal(0, sd_mouse, n), 0.5, 0.99)
+        on = np.clip(off - light - extra + rng.normal(0, sd_eff, n), 0.4, 0.99)   # the effect varies by mouse
+        return off, on
+    return group(n_chr2, drop), group(n_ctrl, 0.0)
+
+
+def interaction_test(chr2, ctrl, n_perm=10000, seed=0):
+    """2x2 mixed design (genotype between, laser within): the genotype x laser interaction is a comparison of
+    the within-mouse differences (on - off) between groups. Returns t, F = t^2, p (t-test), p (permutation)."""
+    from scipy.stats import ttest_ind
+    da, db = chr2[1] - chr2[0], ctrl[1] - ctrl[0]
+    t, p = ttest_ind(da, db)
+    obs = abs(da.mean() - db.mean())
+    pool = np.r_[da, db]
+    rng = np.random.default_rng(seed)
+    null = np.empty(n_perm)
+    for i in range(n_perm):
+        rng.shuffle(pool)
+        null[i] = abs(pool[:da.size].mean() - pool[da.size:].mean())
+    return dict(t=float(t), F=float(t * t), p=float(p), p_perm=float((1 + np.sum(null >= obs)) / (n_perm + 1)),
+                obs=float(obs), null=null, da=da, db=db)
+
+
+def cohens_d(a, b):
+    """paired effect size: mean difference over the SD of the differences"""
+    d = a - b
+    return float(d.mean() / d.std(ddof=1))
+
+
+# ---- the GLM --------------------------------------------------------------------------------------
+# One row per combination of task parameters; the response is the mean correct rate of its trials.
+DELAYS = np.array([5.0, 8.0, 12.0])
+TRUTH = dict(b0=0.55, D=0.42, match=-0.05, silence=-0.011)   # silence: per second of delay, ChR2 + laser + delay
+
+
+def trials(n_per=60, truth=TRUTH, seed=1):
+    """Every combination of sample (2), test (2), delay (3), genotype (2) and session type: no laser, laser
+    in the baseline, laser in the delay (laser off and on trials interleave in the last two): 2*2*3*2*5 = 120
+    rows, n_per Bernoulli trials each. Returns the combination table, the outcomes and the true rates.
+    Columns: sample, test, match, delay, genotype, laser, perturb-delay session, perturb-baseline session."""
+    rng = np.random.default_rng(seed)
+    rows = []
+    for s in (0, 1):
+        for t in (0, 1):
+            for d in DELAYS:
+                for g in (0, 1):                                   # 1 = VGAT-ChR2
+                    for pd, pb, lasers in ((0, 0, (0,)), (1, 0, (0, 1)), (0, 1, (0, 1))):
+                        for l in lasers:                           # 1 = laser on
+                            rows.append((s, t, float(s == t), d, g, l, pd, pb))
+    C = np.array(rows)
+    s, t, m, d, g, l, pd, pb = C.T
+    D = np.exp(-d / TAU)
+    p = truth["b0"] + truth["D"] * D + truth["match"] * m + truth["silence"] * g * l * pd * d
+    p = np.clip(p, 0.02, 0.98)
+    Y = rng.random((len(C), n_per)) < p[:, None]
+    return C, Y, p
+
+
+def regressors(C):
+    s, t, m, d, g, l, pd, pb = C.T
+    D = np.exp(-d / TAU)
+    return dict(const=np.ones(len(C)), sample=s, test=t, match=m, D=D, geno=g, laser=l, pbase=pb, pdelay=pd,
+                silence=g * l * pd * d,        # [genotype x laser x delay x perturb-delay]: one product regressor
+                sil_base=g * l * pb)           # [genotype x laser x perturb-baseline]
+
+
+MODELS = {
+    1: ["const"],
+    2: ["const", "sample", "test", "match"],
+    3: ["const", "sample", "test", "match", "D"],
+    4: ["const", "sample", "test", "match", "D", "geno", "laser", "pbase"],
+    5: ["const", "sample", "test", "match", "D", "geno", "laser", "pbase", "pdelay", "silence"],
+    6: ["const", "match", "D", "silence"],
+    7: ["const", "match", "D", "sil_base"],
+}
+
+
+def fit(X, y):
+    """ordinary least squares (fitglm with the normal family and identity link); returns b, RSS, r2, AIC"""
+    b, _, rank, _ = np.linalg.lstsq(X, y, rcond=None)
+    assert rank == X.shape[1], "design matrix is rank-deficient"
+    rss = float(np.sum((y - X @ b) ** 2))
+    n, k = X.shape
+    r2 = 1 - rss / float(np.sum((y - y.mean()) ** 2)) if np.ptp(y) > 0 else 0.0
+    sig2 = rss / n                                      # maximum-likelihood noise variance
+    loglik = -0.5 * n * (np.log(2 * np.pi * sig2) + 1)
+    aic = -2 * loglik + 2 * (k + 1)                     # k coefficients + the noise variance
+    return b, rss, r2, aic
+
+
+def fit_all(C, y):
+    R = regressors(C)
+    out = {}
+    for i, names in MODELS.items():
+        X = np.column_stack([R[n] for n in names])
+        b, rss, r2, aic = fit(X, y)
+        out[i] = dict(b=dict(zip(names, b)), r2=r2, aic=aic, k=len(names))
+    return out
+
+
+def bootstrap(C, Y, n_boot=500, seed=2):
+    """resample trials with replacement inside every combination, refit every model"""
+    rng = np.random.default_rng(seed)
+    n = Y.shape[1]
+    A = {i: [] for i in MODELS}
+    Rr = {i: [] for i in MODELS}
+    S = []
+    for _ in range(n_boot):
+        idx = rng.integers(0, n, (Y.shape[0], n))
+        y = np.take_along_axis(Y, idx, 1).mean(1)
+        f = fit_all(C, y)
+        for i in MODELS:
+            A[i].append(f[i]["aic"]); Rr[i].append(f[i]["r2"])
+        S.append(f[6]["b"]["silence"])
+    return {i: np.array(A[i]) for i in MODELS}, {i: np.array(Rr[i]) for i in MODELS}, np.array(S)
+
+
+# ---- neurons --------------------------------------------------------------------------------------
+DT = 0.2                                    # s, bins as in the paper's heat maps
+T = np.arange(-1.0, 12.0, DT) + DT / 2      # bin centres; sample 0-1 s, delay 1-9 s, test 9-10 s
+SAMPLE, DELAY_END, TEST_END = 1.0, 9.0, 10.0
+
+
+def population(n=156, n_tr=40, seed=7, f_sel=0.85, tau_sel=2.6, f_persist=0.05, amp=(0.25, 0.8), kappa=8.0, late=0.3):
+    """Poisson neurons. A fraction f_sel prefers one sample odor; the preference lasts from the sample onset
+    for an exponential time (mean tau_sel s), or through the whole delay for a fraction f_persist of all cells.
+    Some selective cells switch on later (sequential code). Returns counts[odor, trial, neuron, bin]."""
+    rng = np.random.default_rng(seed)
+    base = rng.lognormal(np.log(4.0), 0.7, n)                 # Hz
+    resp = rng.normal(0.0, 0.6, n)                             # non-selective odor response (fraction of base)
+    sel = rng.random(n) < f_sel
+    pers = rng.random(n) < f_persist
+    sel |= pers
+    sign = rng.choice([-1, 1], n)
+    amp = rng.uniform(*amp, n)
+    on = np.where(rng.random(n) < 1 - late, 0.0, rng.uniform(1.0, 8.0, n))   # a fraction `late` of cells start later
+    on[pers] = 0.0
+    dur = np.where(pers, 20.0, rng.exponential(tau_sel, n) + 0.4)
+    rate = np.empty((2, n, T.size))
+    for o in (0, 1):
+        r = np.tile(base[:, None], (1, T.size))
+        smp = (T > 0) & (T < SAMPLE)
+        tst = (T > DELAY_END) & (T < TEST_END)
+        r[:, smp] *= np.clip(1 + resp[:, None], 0.2, None)
+        r[:, tst] *= np.clip(1 + resp[:, None] * 0.8, 0.2, None)
+        win = (T[None, :] > on[:, None]) & (T[None, :] < on[:, None] + dur[:, None]) & (T[None, :] < DELAY_END)
+        gain = np.where(win, 1 + (amp * sign * (1 if o == 0 else -1) * 0.5)[:, None], 1.0) * sel[:, None] + ~sel[:, None]
+        rate[o] = r * np.clip(gain, 0.15, None)
+    trial_gain = rng.gamma(kappa, 1 / kappa, (2, n_tr, n, 1))      # slow trial-to-trial excitability
+    counts = rng.poisson(rate[:, None] * trial_gain * DT)
+    return counts, dict(sel=sel, pers=pers, sign=sign, on=on, dur=dur, base=base)
+
+
+def auroc(a, b):
+    """area under the ROC curve = P(a > b) + P(a = b)/2 (Mann-Whitney), over trials; vectorised over the rest"""
+    a = a[:, None]; b = b[None, :]
+    return (a > b).mean((0, 1)) + 0.5 * (a == b).mean((0, 1))
+
+
+def selective_fraction(counts, win=0.5, n_perm=200, alpha=0.05, seed=0):
+    """fraction of neurons whose auROC (in sliding windows of `win` s) beats a shuffled-label null"""
+    rng = np.random.default_rng(seed)
+    w = int(round(win / DT))
+    k = np.ones(w)
+    sm = np.apply_along_axis(lambda x: np.convolve(x, k, "same"), -1, counts.astype(float))
+    A = np.abs(auroc(sm[0], sm[1]) - 0.5)                       # neuron x bin
+    pool = np.concatenate([sm[0], sm[1]])
+    nt = sm.shape[1]
+    null = np.empty((n_perm,) + A.shape)
+    for i in range(n_perm):
+        p = rng.permutation(pool.shape[0])
+        null[i] = np.abs(auroc(pool[p[:nt]], pool[p[nt:]]) - 0.5)
+    thr = np.quantile(null, 1 - alpha, axis=0)
+    return (A > thr).mean(0), A + 0.5
+
+
+def zscore_maps(counts):
+    rates = counts.mean(1) / DT                                 # odor x neuron x bin
+    b = (T < 0)
+    trials_base = counts[:, :, :, b].mean(-1) / DT              # odor x trial x neuron
+    mu = trials_base.mean((0, 1)); sd = trials_base.std((0, 1)) + 1e-9
+    return (rates - mu[None, :, None]) / sd[None, :, None]
+
+
+def decode(counts, n_rep=60, n_train=30, seed=0, win=0.6, cross=True, C=1.0, gamma="scale"):
+    """pseudo-population SVM (RBF): train on n_train resampled trials per odor, test on one held-out trial
+    per odor; accuracy[train bin, test bin] if cross else the diagonal only. Windows are `win` s wide."""
+    from sklearn.svm import SVC
+    rng = np.random.default_rng(seed)
+    w = int(round(win / DT))
+    starts = np.arange(0, T.size - w + 1, w)
+    X = np.stack([counts[..., s:s + w].sum(-1) for s in starts], -1).astype(float)   # odor x trial x neuron x win
+    lo = X.min((0, 1), keepdims=True); hi = X.max((0, 1), keepdims=True)
+    X = (X - lo) / np.where(hi > lo, hi - lo, 1)
+    nt, nw = X.shape[1], X.shape[-1]
+    acc = np.zeros((nw, nw)) if cross else np.zeros(nw)
+    for _ in range(n_rep):
+        test = rng.integers(0, nt, 2)
+        tr = [rng.choice(np.delete(np.arange(nt), test[o]), n_train) for o in (0, 1)]
+        for i in range(nw):
+            Xtr = np.concatenate([X[0, tr[0], :, i], X[1, tr[1], :, i]])
+            ytr = np.r_[np.zeros(n_train), np.ones(n_train)]
+            clf = SVC(kernel="rbf", C=C, gamma=gamma).fit(Xtr, ytr)
+            js = range(nw) if cross else [i]
+            for j in js:
+                pred = clf.predict(np.stack([X[0, test[0], :, j], X[1, test[1], :, j]]))
+                hit = np.mean(pred == np.array([0, 1]))
+                if cross:
+                    acc[i, j] += hit
+                else:
+                    acc[i] += hit
+    tc = T[starts] - DT / 2 + win / 2
+    return acc / n_rep, tc
+
+
+def gaussian_mi(r1, r2):
+    """mutual information (bits) between a binary stimulus (equal priors) and a response,
+    with each conditional response density fitted by a Gaussian, as in the paper's Methods"""
+    m = [np.mean(r1), np.mean(r2)]; s = [np.std(r1) + 1e-9, np.std(r2) + 1e-9]
+    x = np.linspace(min(m) - 6 * max(s), max(m) + 6 * max(s), 4001)
+    p1, p2 = norm.pdf(x, m[0], s[0]), norm.pdf(x, m[1], s[1])
+    pr = 0.5 * (p1 + p2)
+    f = lambda p: np.where(p > 0, p * np.log2(np.where(p > 0, p, 1) / pr), 0)
+    return float(0.5 * _trapz(f(p1), x) + 0.5 * _trapz(f(p2), x))

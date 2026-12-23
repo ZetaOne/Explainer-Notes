@@ -1,0 +1,89 @@
+"""Long simulations, cached in _cache/ (figs.py reads the cache; delete a file to recompute it).
+
+    ../../.venv/bin/python runs.py task        # five decision circuits, 4 x 8 trials each (parallel)
+    ../../.venv/bin/python runs.py cycles      # ring / planar / periodic-ring spiking networks
+    ../../.venv/bin/python runs.py robust      # how many neurons are needed to read the footprint
+    ../../.venv/bin/python runs.py all
+"""
+from __future__ import annotations
+
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+import cm
+
+CACHE = Path(__file__).with_name("_cache")
+CACHE.mkdir(exist_ok=True)
+MODELS = ["ring", "square", "cross", "clusters", "ring2"]
+N_TASK = 3000
+
+
+def _task(name):
+    f = CACHE / f"task_{name}.npz"
+    if f.exists():
+        return name
+    c = cm.decision(name, N_TASK, seed=11)
+    o = cm.run_task(c, reps=4, seed=21)
+    s = o["s_lp"][::5]                                  # 5 ms bins
+    np.savez_compressed(f, s=s.astype(np.float32), kappa=o["kappa"][::5].astype(np.float32),
+                        readout=o["readout"][::5], z=c.z, F=c.F, xi=c.xi, conds=np.array(o["conds"]),
+                        L=o["L"], t_on=o["t_on"], dt=5.0)
+    return name
+
+
+def _cycle(name):
+    f = CACHE / f"cycle_{name}.npz"
+    if f.exists():
+        return name
+    if name == "ring":
+        c = cm.ring(2000, seed=3)
+    elif name == "planar":
+        c = cm.planar(2000, seed=3)
+    elif name == "ring3":                               # localized kernel -> 3-bump periodic pattern (Fig. S2F)
+        c = cm.ring(2000, J=0.75, seed=3, lam=(1 / 3, 1, 1, 1 / 3))
+    elif name == "ring1":                               # same as 'ring' with J = 3/4 for the S2F comparison
+        c = cm.ring(2000, J=0.75, seed=3)
+    rng = np.random.default_rng(5)
+    outs = []
+    for k in range(8):                                  # 8 runs from random initial states
+        k0 = rng.uniform(-3, 3, c.F.shape[1])
+        if name == "ring3":                             # start in the 3rd Fourier mode
+            k0 = np.zeros(c.F.shape[1]); k0[4:6] = rng.uniform(-3, 3, 2)
+        o = cm.simulate_snn(c, 500, kappa0=k0, seed=40 + k, spikes_for=60 if k == 0 else 0)
+        outs.append(o)
+    np.savez_compressed(f, s=np.concatenate([o["s_lp"][::2] for o in outs]).astype(np.float32),
+                        kappa=np.stack([o["kappa"] for o in outs]).astype(np.float32), z=c.z,
+                        raster=np.array(outs[0]["raster"], dtype=object), t=outs[0]["t"])
+    return name
+
+
+def _line():
+    f = CACHE / "line.npz"
+    if f.exists():
+        return "line"
+    c = cm.gauss_line(2000, seed=3)
+    k = cm.TAU * cm.R / np.sqrt(2 * np.pi)
+    rng = np.random.default_rng(7)
+    outs = [cm.simulate_snn(c, 300, kappa0=rng.uniform(-k, k, 2), seed=60 + i) for i in range(20)]
+    np.savez_compressed(f, s=np.concatenate([o["s_lp"][::2] for o in outs]).astype(np.float32),
+                        kappa=np.stack([o["kappa"] for o in outs]).astype(np.float32), z=c.z)
+    return "line"
+
+
+def run(which):
+    jobs = []
+    with ProcessPoolExecutor(max_workers=6) as ex:
+        if which in ("task", "all"):
+            jobs += [ex.submit(_task, m) for m in MODELS]
+        if which in ("cycles", "all"):
+            jobs += [ex.submit(_cycle, m) for m in ("ring", "planar", "ring3", "ring1")]
+            jobs.append(ex.submit(_line))
+        for j in jobs:
+            print("done", j.result(), flush=True)
+
+
+if __name__ == "__main__":
+    run(sys.argv[1] if len(sys.argv) > 1 else "all")

@@ -28,7 +28,7 @@ def cover(n, long=False):
     t1, t2 = " ".join(words[:half]), " ".join(words[half:])
     long = long or len(n["title"]) > 34
     return (f'<div class="cv" style="{style(n["colors"])}"><div class="t{" long" if long else ""}"><span>{E(t1)}</span><span>{E(t2)}</span></div>'
-            f'<span class="pre">&#128274; PRIVATE</span>'
+            f''
             f'<img class="mo" src="art/{n["id"]}-cover.svg" alt="" draggable="false">'
             f'<div class="au">{E(n["cite"])}</div><img class="mk" src="art/{n["id"]}-icon.svg" alt="" draggable="false"></div>')
 
@@ -41,7 +41,7 @@ def pamphlet(n):
             f'<div class="sp"><div class="spn" style="{style(n["colors"])}"></div></div><div class="pg"></div><div class="tp"></div><div class="bt"></div></div>')
 
 
-ticker = "".join(f'<a class="tk{" on" if i == 0 else ""}" data-i="{i}" href="{E(n["read"])}" target="_blank" rel="noopener">{E(n["short"])}<sup>({E(n["cite"])})</sup></a>'
+ticker = "".join(f'<a class="tk{" on" if i == 0 else ""}" data-i="{i}" href="{E(n["read"])}">{E(n["short"])}<sup>({E(n["cite"])})</sup></a>'
                  for i, n in enumerate(NOTES))
 bgs = "".join(f'<img src="art/{n["id"]}-stage.jpg" alt="" draggable="false"{" class=on" if i == 0 else ""}>' for i, n in enumerate(NOTES))
 slots = "".join(f'<div class="slot" data-i="{i}">{pamphlet(n)}</div>' for i, n in enumerate(NOTES))
@@ -50,12 +50,15 @@ shelf = "".join(
     f'<div class="spn" style="{style(n["colors"])}"><div class="st">{E(n["short"])}</div><div class="sa">{E(n["cite"])}</div>'
     f'<img class="mk" src="art/{n["id"]}-icon.svg" alt=""></div>'
     f'<div class="fr">{cover(n)}</div>'
-    f'<div class="acts"><a class="pill ink" href="{E(n["read"])}" target="_blank" rel="noopener">Open notes &#128274;</a>'
+    f'<div class="acts"><a class="pill ink" href="{E(n["read"])}">Open notes</a>'
+    + (f'<a class="pill ink" href="{E(n["slides"])}">Slides</a>' if n.get("slides") else "") +
     f'<a class="pill ink" href="{E(n["doi"])}" target="_blank" rel="noopener">Paper &#8599;</a></div></div>'
     for i, n in enumerate(NOTES)) + '<div class="sb ghost"><div class="spn"></div></div>' * 3
 rows = "".join(
-    f'<li><b>{i + 1:02d}</b><a href="{E(n["read"])}" target="_blank" rel="noopener">{E(n["title"])} &#128274;</a><i>{E(n["cite"])}, {E(n["journal"])}</i>'
-    f'<p class="sum">{E(n["summary"])}</p></li>' for i, n in enumerate(NOTES))
+    f'<li><b>{i + 1:02d}</b><a href="{E(n["read"])}">{E(n["title"])}</a><i>{E(n["cite"])}, {E(n["journal"])}</i>'
+    f'<p class="sum">{E(n["summary"])}</p><p class="sum mono" style="font-size:13px"><a style="font:inherit;text-decoration:underline" href="notes/{n["id"]}/{n["id"]}-offline.html" download>Download one-file offline copy</a>'
+    + (f' &middot; <a style="font:inherit;text-decoration:underline" href="{E(n["slides"])}">Slides</a> &middot; <a style="font:inherit;text-decoration:underline" href="notes/{n["id"]}/{n["id"]}-slides-offline.html" download>offline slides</a>' if n.get("slides") else "")
+    + '</p></li>' for i, n in enumerate(NOTES))
 data = json.dumps([{"title": n["title"], "read": n["read"], "href": n["doi"], "soon": "./", "colors": n["colors"]} for n in NOTES])
 first = NOTES[0]
 icon = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23101414'/%3E"
@@ -71,7 +74,7 @@ page = f"""<!doctype html>
 <meta name="description" content="Interactive explainer notes on research papers in computational neuroscience: derivations step by step, re-simulated figures, animations and widgets.">
 <meta property="og:title" content="Explainer Notes">
 <meta property="og:description" content="Interactive explainer notes on research papers in computational neuroscience.">
-<meta property="og:image" content="{SITE}art/{first['id']}-stage.jpg">
+<meta property="og:image" content="art/{first['id']}-stage.jpg">
 <meta name="theme-color" content="#0b0b0a">
 <meta name="robots" content="noindex">
 <link rel="icon" href="{icon}">
@@ -112,7 +115,8 @@ section.list {{ padding: 30px var(--gut) 10px }}
 .list .head {{ display: flex; justify-content: space-between; border-bottom: 1px solid var(--rule); padding-bottom: 8px; margin-bottom: 8px }}
 .list ol {{ list-style: none; margin: 0; padding: 0 }}
 .list li {{ display: grid; grid-template-columns: 2.6em minmax(0, 1fr); column-gap: 8px; padding: 16px 0; border-bottom: 1px solid var(--rule); color: var(--ink); font-size: 19px }}
-.list li > b {{ grid-row: 1 / span 3 }}
+.list li > b {{ grid-row: 1 / span 4 }}
+.list li > :not(b) {{ grid-column: 2 }}
 .list li b {{ font: 400 24px/1.25 var(--serif); opacity: .85 }}
 .list li a {{ font: 400 clamp(24px, 2.4vw, 32px)/1.1 var(--serif); text-decoration: none }}
 .list li a:hover {{ text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px }}
@@ -142,7 +146,7 @@ section.list {{ padding: 30px var(--gut) 10px }}
   <div class="cap mono">
     <span class="capname"><span aria-hidden="true">[&#9656;]</span> <span class="nm">{E(first['title'])}</span> <span class="count">1 of {len(NOTES)}</span></span>
     <span class="acts"><a href="#" data-step="-1" aria-label="Previous note">[&larr;]</a><a href="#" data-step="1" aria-label="Next note">[&rarr;]</a>
-      <a class="open read-pulse" href="{E(first['read'])}" target="_blank" rel="noopener">Open notes [&#128274;]</a><a class="det" href="{E(first['doi'])}" target="_blank" rel="noopener">Paper [&#8599;]</a></span>
+      <a class="open read-pulse" href="{E(first['read'])}">Open notes [&rarr;]</a><a class="det" href="{E(first['doi'])}" target="_blank" rel="noopener">Paper [&#8599;]</a></span>
   </div>
 </div>
 
@@ -165,8 +169,8 @@ section.list {{ padding: 30px var(--gut) 10px }}
        describes a model, the notes re-implement it and re-run the simulations, and every number in the text is traced
        either to the paper or to that re-run.</p>
     <p>Inside each note: step animations, scroll-driven walkthroughs, interactive widgets, 13 reading themes, adjustable
-       fonts and text size, highlights and notes kept in your own browser, and a PDF.</p>
-    <p class="lock mono">&#128274; The notes are private drafts for now. The links open only for their author.</p>
+       fonts and text size, highlights and notes kept in your own browser, and a one-file copy that works offline.</p>
+    
   </div>
 </section>
 </main>

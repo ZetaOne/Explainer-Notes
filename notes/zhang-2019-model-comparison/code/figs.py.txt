@@ -1,0 +1,216 @@
+"""Figures for the Zhang et al. (2019) model-comparison note. Every number quoted in the text is recorded by K.numbers."""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+from zmodel import (MODELS, TAU, all_models, bootstrap, decay, design, fit, load, logit_fit,  # noqa: E402
+                    marginal_design, permutation_aic)
+from sciviz import notefig as K  # noqa: E402
+
+K.use(__file__)
+D = load()
+F = all_models(D)
+BOOT, B6 = bootstrap(D, reps=500, seed=0)
+DIFFS, DOBS, P56 = permutation_aic(D, 5, 6, reps=1000, seed=1)
+NUM = {}
+NUM["full"] = {k: dict(p=f["p"], aic=round(f["aic"], 1), aic_sigma=round(f["aic_sigma"], 1), bic=round(f["bic"], 1), r2=round(f["r2"], 3))
+               for k, f in F.items()}
+NUM["boot"] = {k: dict(aic_mean=round(float(np.mean(v["aic"])), 1), aic_lo=round(float(np.percentile(v["aic"], 2.5)), 1),
+                       aic_hi=round(float(np.percentile(v["aic"], 97.5)), 1), r2_mean=round(float(np.mean(v["r2"])), 3))
+               for k, v in BOOT.items()}
+best = np.array([min(MODELS, key=lambda k: BOOT[k]["aic"][i]) for i in range(len(BOOT[1]["aic"]))])
+NUM["best_frac"] = {str(k): round(float(np.mean(best == k)), 3) for k in MODELS}
+NUM["aic56"] = dict(mean_diff=round(float(DIFFS.mean()), 1), lo=round(float(np.percentile(DIFFS, 2.5)), 1), hi=round(float(np.percentile(DIFFS, 97.5)), 1),
+                    favour6=round(float(np.mean(DIFFS > 0)), 2), reps=1000, boot_reps=500, paper_p=0.001)
+f6 = F[6]
+NUM["b6"] = np.round(f6["b"], 4).tolist(); NUM["se6"] = np.round(f6["se"], 4).tolist()
+NUM["paper_b6"] = [94.06114, -5.60765, -0.21587, -0.35166]; NUM["paper_se6"] = [0.946678, 0.839358, 0.066869, 0.077866]
+NUM["max_pred_diff"] = round(float(np.abs(f6["yhat"] - D["paper_pred"]).max()), 3)
+NUM["n_rows"] = int(D["n"]); NUM["tau"] = TAU
+NUM["b6_ci"] = {nm: [round(float(np.percentile(B6[:, i], 2.5)), 3), round(float(np.percentile(B6[:, i], 97.5)), 3)]
+                for i, nm in enumerate(["constant", "match", "delay", "interaction"])}
+dd = B6[:, 3] - B6[:, 2]
+NUM["b_diff"] = dict(obs=round(float(f6["b"][3] - f6["b"][2]), 4), lo=round(float(np.percentile(dd, 2.5)), 4),
+                     hi=round(float(np.percentile(dd, 97.5)), 4), frac_neg=round(float(np.mean(dd < 0)), 3))
+# delay effect at 5 and 12 s (Fig. 3j)
+for t in (5, 12, 13):
+    NUM[f"effect_{t}s"] = dict(decay=round(float(decay(t)), 2), delay=round(float(f6["b"][2] * decay(t)), 2),
+                               perturb=round(float(f6["b"][3] * decay(t)), 2), match=round(float(f6["b"][1]), 2))
+# residuals
+res = D["y"] - f6["yhat"]
+from scipy import stats  # noqa: E402
+NUM["resid"] = dict(sd=round(float(res.std(ddof=4)), 2), shapiro_p=round(float(stats.shapiro(res).pvalue), 4),
+                    skew=round(float(stats.skew(res)), 2), min=round(float(res.min()), 1), max=round(float(res.max()), 1))
+# nested F tests / likelihood-ratio tests
+def ftest(a, b):
+    fa, fb = F[a], F[b]
+    df1, df2 = fb["p"] - fa["p"], fb["df_resid"]
+    Fst = ((fa["rss"] - fb["rss"]) / df1) / (fb["rss"] / df2)
+    lr = 2 * (fb["ll"] - fa["ll"])
+    return dict(F=round(float(Fst), 2), df1=df1, df2=df2, p=float(f"{stats.f.sf(Fst, df1, df2):.2e}"), LR=round(float(lr), 2),
+                p_lr=float(f"{stats.chi2.sf(lr, df1):.2e}"))
+NUM["nested"] = {"1v2": ftest(1, 2), "2v3": ftest(2, 3), "3v4": ftest(3, 4), "4v5": ftest(4, 5), "6v5": ftest(6, 5)}
+# logistic (quasi-binomial) version of model #6
+X6 = design(D, MODELS[6]); y01 = D["y"] / 100
+LG = logit_fit(X6, y01)
+NUM["logit6"] = dict(b=np.round(LG["b"], 4).tolist(), se=np.round(LG["se"], 4).tolist(), phi=round(float(LG["phi"]), 5),
+                     z=np.round(LG["b"] / LG["se"], 2).tolist(), odds=np.round(np.exp(LG["b"][1:]), 4).tolist(),
+                     r2=round(float(1 - ((y01 - LG["mu"]) ** 2).sum() / ((y01 - y01.mean()) ** 2).sum()), 3))
+NUM["lin_t"] = np.round(f6["b"] / f6["se"], 2).tolist()
+NUM["logit6"]["n_equiv"] = round(float(1 / LG["phi"]))
+# marginality: model #6 with all lower-order terms
+XM, TM = marginal_design(D)
+from zmodel import ols  # noqa: E402
+FM = ols(XM, D["y"])
+NUM["marginal"] = dict(p=FM["p"], aic=round(FM["aic"], 1), bic=round(FM["bic"], 1), r2=round(FM["r2"], 3),
+                       b4=round(float(FM["b"][-1]), 4), se4=round(float(FM["se"][-1]), 4),
+                       t4=round(float(FM["b"][-1] / FM["se"][-1]), 2))
+# coding dependence: model #6 with laser coded -1/+1 and genotype -1/+1 instead of 0/1
+C = D.copy(); C["laser"] = 2 * D["laser"] - 1; C["chr2"] = 2 * D["chr2"] - 1
+FC = fit(C, MODELS[6])
+NUM["recoded6"] = dict(aic=round(FC["aic"], 1), r2=round(FC["r2"], 3), b4=round(float(FC["b"][3]), 4))
+NUM["counts"] = dict(match=int(D["match"].sum()), delays=sorted({float(x) for x in D["delay"]}),
+                     pdelay=int(D["pdelay"].sum()), pbase=int(D["pbase"].sum()), none=int(((D["pdelay"] == 0) & (D["pbase"] == 0)).sum()))
+NUM["y_range"] = [round(float(D["y"].min()), 2), round(float(D["y"].max()), 2)]
+NUM["ceiling_frac_above90"] = round(float(np.mean(D["y"] > 90)), 3)
+NUM["paper_fig3h_read"] = {"model1": 556, "model6": 502}   # approximate, read off Fig. 3h
+NUM["cite_years"] = [1972, 1974, 1977, 1979, 2008]   # years of cited references
+NUM["log_n"] = round(float(np.log(D["n"])), 1)
+NUM["boot_reps_coef"] = 500; NUM["n_lower"] = 15; NUM["binom_m"] = 80
+
+# embedded data for the widget
+WD = Path(__file__).parent / "widgets" / "model_play.js"   # data + the template, so the builder ships one file
+WD.write_text("// generated by figs.py from widgets/model_play.tmpl.js\nwindow.ZHANG_ROWS = " + json.dumps([dict(y=float(D["y"][i]), m=int(D["match"][i]), s=int(D["sample2"][i]), t=int(D["test2"][i]),
+                                                     d=round(float(D["dec"][i]), 4), g=int(D["chr2"][i]), l=int(D["laser"][i]),
+                                                     pd=int(D["pdelay"][i]), pb=int(D["pbase"][i]), delay=float(D["delay"][i]))
+                                                for i in range(D["n"])]) + ";\n" + (Path(__file__).parent / "widgets" / "model_play.tmpl.js").read_text())
+
+TERMS = ["constant", "sample", "test", "match", "delay", "genotype", "laser", "pbase", "pdelay", "G×L×D×Pd", "G×L×Pb"]
+LABELS = ["constant", "sample", "test", "(non-)match", "delay duration", "genotype", "laser on/off", "perturb baseline",
+          "perturb delay", "[G×L×D×Pd]", "[G×L×Pb]"]
+
+
+# ---- 1. the seven candidate models (step animation) ---------------------------------------------------
+def models():
+    fig, ax = K.figure(wide=True, h=4.4)
+    for j, lab in enumerate(LABELS):
+        ax.text(j, 7.75, lab, rotation=40, ha="left", va="bottom", fontsize=12.5)
+    for k, terms in MODELS.items():
+        row = 7 - k
+        arts = [ax.text(-0.7, row, f"#{k}", ha="right", va="center", fontsize=14, color=K.ACC2 if k == 6 else K.INK,
+                        fontweight="bold" if k == 6 else "normal")]
+        for j, t in enumerate(TERMS):
+            on = t in terms
+            arts.append(ax.plot(j, row, "o", ms=13 if on else 6, color=(K.ACC2 if k == 6 else K.ACC) if on else K.LIGHT)[0])
+        arts.append(ax.text(len(TERMS) - 0.3, row, f"AIC {F[k]['aic']:.1f}   $r^2$ {F[k]['r2']:.3f}", va="center", fontsize=12.5,
+                            color=K.ACC2 if k == 6 else K.INK))
+        K.step(arts, k)
+    ax.set_xlim(-1.4, len(TERMS) + 3.6); ax.set_ylim(-0.6, 9.6); ax.axis("off")
+    return fig
+
+
+K.themed("models", models, kind="anim", wide=True, alt="table of the seven candidate models: which task parameters each includes, with its AIC and r-squared",
+         captions=["Model #1: a constant only (the null hypothesis).", "Model #2 adds the odors and whether they match.",
+                   "Model #3 adds delay duration (through the memory-decay transform).",
+                   "Model #4 adds genotype, laser and the two perturbation timings as separate terms.",
+                   "Model #5 adds the two interactions of genotype and laser with perturbation timing.",
+                   "Model #6 keeps match, delay and the delay-perturbation interaction only: the lowest AIC.",
+                   "Model #7 swaps in the baseline-perturbation interaction instead: much worse."])
+
+
+# ---- 2. Fig. 3h: AIC and r² per model ---------------------------------------------------------------
+def aic():
+    fig, a = K.figure(h=4.2)
+    ks = list(MODELS)
+    m = [np.mean(BOOT[k]["aic"]) for k in ks]
+    lo = [np.percentile(BOOT[k]["aic"], 2.5) for k in ks]; hi = [np.percentile(BOOT[k]["aic"], 97.5) for k in ks]
+    a.errorbar(ks, m, yerr=[np.array(m) - lo, np.array(hi) - m], fmt="o-", color=K.RED, ms=8, capsize=4, label="AIC (bootstrap)")
+    a.plot(ks, [F[k]["aic"] for k in ks], "s", mfc="none", mec=K.RED, ms=10, mew=1.8, label="AIC (all rows)")
+    a.set_xlabel("model #"); a.set_ylabel("Akaike information criterion", color=K.RED); a.set_xticks(ks)
+    b = a.twinx(); b.spines["right"].set_visible(True)
+    b.plot(ks, [np.mean(BOOT[k]["r2"]) for k in ks], "o-", color=K.INK, ms=8, label="$r^2$ (bootstrap)")
+    b.set_ylabel("$r^2$"); b.set_ylim(-0.05, 0.75)
+    h1, l1 = a.get_legend_handles_labels(); h2, l2 = b.get_legend_handles_labels()
+    a.legend(h1 + h2, l1 + l2, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3, fontsize=11, frameon=False)
+    a.set_title("Model comparison (cf. Fig. 3h)")
+    return fig
+
+
+K.themed("aic", aic, labels=False, alt="AIC falls from model 1 to model 6, with model 6 lowest; r-squared rises to about 0.5")
+
+
+# ---- 3. Fig. 3i: observed versus model #6 --------------------------------------------------------------
+def fitfig():
+    fig, ax = K.figure(wide=True, h=4.0)
+    i = np.arange(D["n"])
+    ax.plot(i, D["y"], "o", ms=6, mfc="none", mec=K.INK, mew=1.4, label="mice (average per combination)")
+    ax.step(i, f6["yhat"], where="mid", color=K.RED, lw=2.4, label="model #6")
+    for k in np.where(np.diff(D["delay"]) != 0)[0]:
+        ax.axvline(k + 0.5, color=K.LIGHT, lw=1)
+    ax.set_xlabel("task-parameter combination #"); ax.set_ylabel("correct rate (%)"); ax.set_ylim(55, 101)
+    ax.text(0.99, 0.06, f"$r^2$ = {f6['r2']:.3f}", transform=ax.transAxes, ha="right", fontsize=14, bbox=K.BOX)
+    ax.legend(loc="lower left", fontsize=11.5)
+    return fig
+
+
+K.themed("fit", fitfig, wide=True, alt="observed correct rates for the 88 combinations with model 6's stepwise prediction; r-squared 0.515")
+
+
+# ---- 4. Fig. 3j: predicted effects against delay duration ----------------------------------------------
+tt = np.linspace(0, 13, 200)
+
+
+def effect():
+    fig, ax = K.figure(h=4.2)
+    for col, lab, curve, band in [
+        (K.INK, "match", np.full_like(tt, f6["b"][1]), np.percentile(B6[:, 1][:, None] * np.ones_like(tt), [2.5, 97.5], axis=0)),
+        (K.BLUE, "delay duration", f6["b"][2] * decay(tt), np.percentile(B6[:, 2][:, None] * decay(tt), [2.5, 97.5], axis=0)),
+        (K.RED, "perturb delay × laser × ChR2 × duration", f6["b"][3] * decay(tt), np.percentile(B6[:, 3][:, None] * decay(tt), [2.5, 97.5], axis=0))]:
+        ax.fill_between(tt, band[0], band[1], color=col, alpha=0.18, lw=0)
+        ax.plot(tt, curve, color=col, label=lab)
+    ax.axhline(0, color=K.LIGHT, lw=1)
+    ax.set_xlabel("delay duration (s)"); ax.set_ylabel(r"$\Delta$ correct rate (%)"); ax.legend(loc="lower left", fontsize=11)
+    ax.set_title("predicted effects (cf. Fig. 3j)")
+    return fig
+
+
+K.themed("effect", effect, alt="three predicted effects against delay: match is flat at minus 5.6; delay falls to about minus 4.6 at 12 s; the perturbation term falls faster, to about minus 7.6")
+
+
+# ---- 5. residual check ------------------------------------------------------------------------------------
+def residuals():
+    fig, (a, b) = K.figure(wide=True, h=3.8, ncols=2)
+    a.plot(f6["yhat"], res, "o", ms=6, color=K.ACC, alpha=0.8); a.axhline(0, color=K.LIGHT, lw=1.4)
+    a.set_xlabel("fitted correct rate (%)"); a.set_ylabel("residual (%)"); a.set_title("residuals against fitted")
+    q = stats.probplot(res, dist="norm")
+    b.plot(q[0][0], q[0][1], "o", ms=6, color=K.ACC, alpha=0.8); b.plot(q[0][0], q[1][0] * q[0][0] + q[1][1], color=K.RED)
+    b.set_xlabel("normal quantile"); b.set_ylabel("ordered residual (%)"); b.set_title("normal Q–Q plot")
+    return fig
+
+
+K.themed("residuals", residuals, wide=True, alt="residuals of model 6: spread is uneven and the lower tail is long, with a few combinations far below the fit")
+
+
+# ---- 6. linear versus logistic ----------------------------------------------------------------------------
+def logit_vs_linear():
+    fig, (a, b) = K.figure(wide=True, h=3.9, ncols=2)
+    a.plot(D["y"], f6["yhat"], "o", ms=6, color=K.BLUE, alpha=0.8, label="linear (identity link)")
+    a.plot(D["y"], 100 * LG["mu"], "s", ms=5, color=K.ORANGE, alpha=0.8, label="logistic (logit link)")
+    a.plot([55, 100], [55, 100], color=K.LIGHT, lw=1.4)
+    a.set_xlabel("observed correct rate (%)"); a.set_ylabel("predicted (%)"); a.legend(fontsize=11); a.set_title("model #6, two links")
+    eta = np.linspace(-1, 5, 300)
+    b.plot(100 / (1 + np.exp(-eta)), np.gradient(100 / (1 + np.exp(-eta)), eta), color=K.ORANGE)
+    b.set_xlabel("correct rate (%)"); b.set_ylabel(r"d(rate)/d$\eta$ (% per logit unit)")
+    b.set_title("the same logit change moves the rate\nless near the ceiling")
+    return fig
+
+
+K.themed("logit", logit_vs_linear, wide=True, alt="left: linear and logistic predictions agree closely; right: on the logit scale, a fixed change moves the rate less near 100 percent")
+
+import figs_deep  # noqa: E402
+NUM["deep"] = figs_deep.run(K, dict(D=D, F=F, B6=B6, DIFFS=DIFFS, decay=decay, TAU=TAU, recoded=FC, marginal=FM, LG=LG))
+NUM["bootstrap_unit"] = "combinations"
+K.numbers(**NUM)

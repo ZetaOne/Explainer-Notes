@@ -1,0 +1,214 @@
+"""Figures for the Oja (1982) demo note, each drawn for the light and the dark themes. Run by `sciviz notes build oja-1982`."""
+import numpy as np
+from sciviz import notefig as K
+
+K.use(__file__)
+
+# one 2-D input cloud, used by every figure: variance 1 along e1 (30 degrees), 0.15 across
+TH = np.deg2rad(30)
+R = np.array([[np.cos(TH), -np.sin(TH)], [np.sin(TH), np.cos(TH)]])
+LAM = np.array([1.0, 0.15])
+C = R @ np.diag(LAM) @ R.T
+E1 = R[:, 0]
+X = np.random.default_rng(1).multivariate_normal([0, 0], C, 800)
+W0 = np.array([-0.35, 0.75])
+
+
+def learn(w0, eta=0.02, steps=3000, hebb=False, seed=2):
+    """online learning, one random input per step"""
+    rng = np.random.default_rng(seed)
+    w = np.array(w0, float)
+    W = [w.copy()]
+    for _ in range(steps):
+        x = X[rng.integers(len(X))]
+        y = w @ x
+        w = w + eta * y * (x if hebb else x - y * w)
+        W.append(w.copy())
+    return np.array(W)
+
+
+OJA = learn(W0)
+HEBB = learn(W0, hebb=True, steps=400)
+circle = np.linspace(0, 2 * np.pi, 200)
+
+
+def cloud(ax, alpha=0.45):
+    return K.scatter_cloud(ax, X, alpha=alpha)
+
+
+def frame(ax, lim=1.9):
+    ax.set_aspect("equal"); ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim)
+    ax.set_xlabel(r"$x_1$"); ax.set_ylabel(r"$x_2$")
+
+
+def race():
+    fig, (a, b) = K.figure(wide=True, h=4.4, ncols=2)
+    cloud(a)
+    a.plot(np.cos(circle), np.sin(circle), ls="--", color=K.LIGHT, lw=1.6)
+    a.plot(OJA[:, 0], OJA[:, 1], color=K.ACC, label="Oja")
+    a.annotate("", xy=E1, xytext=(0, 0), arrowprops=dict(arrowstyle="-|>", color=K.ACC2, lw=2.4, mutation_scale=18))
+    a.text(*(E1 * 1.14), r"$\vec e_1$", color=K.ACC2, ha="left", va="bottom", fontsize=16)
+    a.plot(*W0, "o", color=K.INK, ms=8); a.text(W0[0] - 0.08, W0[1] + 0.1, r"$\vec w(0)$", ha="right", fontsize=15)
+    frame(a); a.set_title("Oja's rule finds the principal axis"); a.legend(loc="lower right")
+    b.semilogy(np.arange(len(HEBB)), np.linalg.norm(HEBB, axis=1), color=K.ORANGE, label="Hebb")
+    b.semilogy(np.arange(len(OJA)), np.linalg.norm(OJA, axis=1), color=K.ACC, label="Oja")
+    b.axhline(1, color=K.LIGHT, ls="--", lw=1.6)
+    b.set_xlabel("learning step"); b.set_ylabel(r"$\|\vec w\|$"); b.set_title("weight length"); b.legend()
+    return fig
+
+
+K.themed("race", race, wide=True, alt="left: input cloud with Oja's weight path ending on the principal axis; "
+         "right: Hebbian weight length grows exponentially while Oja's settles at 1")
+
+
+def learning():
+    fig, ax = K.figure(h=4.9)
+    K.step(cloud(ax, 0.55), 1)
+    K.step(ax.plot(np.cos(circle), np.sin(circle), ls="--", color=K.LIGHT, lw=1.8)[0], 2)
+    K.step([ax.plot([-1.8 * E1[0], 1.8 * E1[0]], [-1.8 * E1[1], 1.8 * E1[1]], color=K.ACC2, lw=2.2, alpha=0.85)[0],
+            ax.text(1.55 * E1[0], 1.55 * E1[1] + 0.12, r"$\vec e_1$", color=K.ACC2, fontsize=17)], 3)
+    K.step([ax.plot(*W0, "o", color=K.INK, ms=9)[0], ax.text(W0[0] - 0.1, W0[1] + 0.1, r"$\vec w(0)$", ha="right", fontsize=16)], 4)
+    K.step(ax.plot(OJA[:, 0], OJA[:, 1], color=K.ACC, lw=2.6)[0], 5)
+    wf = OJA[-1]
+    K.step([ax.plot(*wf, "o", color=K.ACC, ms=10)[0],
+            ax.text(wf[0] + 0.1, wf[1] - 0.32, r"$\vec w\to\vec e_1,\ \|\vec w\|\to 1$", color=K.ACC, fontsize=15, bbox=K.BOX)], 6)
+    frame(ax)
+    return fig
+
+
+K.themed("learning", learning, kind="anim", alt="input cloud, unit circle, principal axis, start point, learning path, end point", captions=[
+    "Inputs $\\vec x$: a cloud stretched along one direction.",
+    "The unit circle, $\\|\\vec w\\|=1$.",
+    "The principal axis $\\vec e_1$: the direction of largest variance.",
+    "The weights start somewhere arbitrary.",
+    "Each input nudges $\\vec w$; the path curls onto the circle and slides towards $\\vec e_1$.",
+    "It ends on the principal axis, at unit length: the neuron has found the first principal component."])
+
+
+def hebb_vs_oja():
+    fig, ax = K.figure(h=4.9)
+    K.step(cloud(ax, 0.55), 1)
+    K.step(ax.plot(HEBB[:, 0], HEBB[:, 1], color=K.ORANGE, lw=2.6)[0], 2)
+    K.step(ax.text(-1.85, 1.65, "Hebb: grows without limit", color=K.ORANGE, fontsize=15, bbox=K.BOX), 2)
+    K.step(ax.plot(OJA[:, 0], OJA[:, 1], color=K.ACC, lw=2.6)[0], 3)
+    K.step(ax.text(-1.85, -1.8, "Oja: stops at length 1", color=K.ACC, fontsize=15, bbox=K.BOX), 3)
+    K.step(ax.plot(np.cos(circle), np.sin(circle), ls="--", color=K.INK, lw=1.8)[0], 4)
+    frame(ax, 2.0)
+    return fig
+
+
+K.themed("hebb_vs_oja", hebb_vs_oja, kind="anim", alt="Hebbian path running off the plot, Oja path ending on the unit circle",
+         caption="Hebb and Oja from the same start.", captions=["The inputs.", "Hebb's rule.", "Oja's rule.", "The unit circle."])
+
+idx = np.unique(np.geomspace(1, len(OJA) - 1, 70).astype(int))
+
+
+def spin():
+    fig, ax = K.figure(h=4.4)
+    cloud(ax)
+    ax.plot(np.cos(circle), np.sin(circle), ls="--", color=K.LIGHT, lw=1.6)
+    ax.plot([-1.8 * E1[0], 1.8 * E1[0]], [-1.8 * E1[1], 1.8 * E1[1]], color=K.ACC2, lw=2, alpha=0.75)
+    trail, = ax.plot([], [], color=K.ACC, lw=2.4)
+    arrow = ax.quiver(0, 0, *W0, angles="xy", scale_units="xy", scale=1, color=K.INK, width=0.016)
+    lab = ax.text(-1.8, 1.62, "", fontsize=15, bbox=K.BOX)
+    frame(ax)
+
+    def update(i):
+        k = idx[i]
+        trail.set_data(OJA[:k, 0], OJA[:k, 1]); arrow.set_UVC(*OJA[k])
+        lab.set_text(f"step {k}:  " + r"$\|\vec w\|$" + f" = {np.linalg.norm(OJA[k]):.2f}")
+    return fig, update, len(idx)
+
+
+K.themed("spin", spin, kind="gif", fps=12, alt="the weight arrow swings onto the principal axis and stops at unit length")
+
+
+def widget_still():
+    fig, ax = K.figure(h=4.2)
+    cloud(ax); ax.plot(np.cos(circle), np.sin(circle), ls="--", color=K.LIGHT, lw=1.6)
+    ax.plot(OJA[:, 0], OJA[:, 1], color=K.ACC); frame(ax)
+    return fig
+
+
+K.themed("oja_play", widget_still, kind="still")
+
+ang = np.degrees(np.arccos(abs(OJA[-1] @ E1) / np.linalg.norm(OJA[-1])))
+# ---- deep dives ---------------------------------------------------------------------------------
+# first-order step: exact normalisation versus Oja's rule
+DW0, DX = np.array([0.6, 0.8]), np.array([1.0, 0.5])
+
+
+def one_step(eta):
+    y = DW0 @ DX
+    hebb = DW0 + eta * y * DX
+    return y, hebb, hebb / np.linalg.norm(hebb), DW0 + eta * y * (DX - y * DW0)
+
+
+FO = {}
+for e in (0.1, 0.3):
+    y, hb, ex, oj = one_step(e)
+    FO[str(e)] = dict(y=float(y), hebb=np.round(hb, 4).tolist(), hebb_len=round(float(np.linalg.norm(hb)), 4), exact=np.round(ex, 4).tolist(),
+                      oja=np.round(oj, 4).tolist(), oja_len=round(float(np.linalg.norm(oj)), 4), gap=round(float(np.abs(ex - oj).max()), 4))
+
+
+def firstorder():
+    fig, ax = K.figure(h=4.8)
+    t = np.linspace(0, np.pi / 2, 200); ax.plot(np.cos(t), np.sin(t), ls="--", color=K.LIGHT, lw=1.8)
+    y, hb, ex, oj = one_step(0.3)
+    def arr(v, cl, lw=2.6, frm=(0, 0)):
+        ax.annotate("", xy=v, xytext=frm, arrowprops=dict(arrowstyle="-|>", color=cl, lw=lw, mutation_scale=18))
+    arr(DW0, K.INK); ax.text(DW0[0] - 0.05, DW0[1] + 0.04, r"$\vec w$", fontsize=16, ha="right")
+    arr(hb, K.ORANGE, frm=DW0); ax.plot(*hb, "o", color=K.ORANGE, ms=9); ax.text(hb[0] + 0.03, hb[1] + 0.02, r"Hebb: $\vec w+\eta y\vec x$", color=K.ORANGE, fontsize=14)
+    ax.plot([0, hb[0]], [0, hb[1]], color=K.ORANGE, lw=1, ls=":")
+    ax.plot(*ex, "o", color=K.ACC, ms=11); ax.text(ex[0], ex[1] - 0.15, "normalised", color=K.ACC, fontsize=14, ha="center")
+    ax.plot(*oj, "x", color=K.ACC2, ms=12, mew=3); ax.text(oj[0] + 0.06, oj[1] + 0.03, "Oja", color=K.ACC2, fontsize=14, ha="left")
+    ax.plot(0, 0, "o", color=K.GREY, ms=5)
+    ax.set_aspect("equal"); ax.set_xlim(-0.05, 1.2); ax.set_ylim(-0.05, 1.12); ax.set_xlabel("$w_1$"); ax.set_ylabel("$w_2$")
+    ax.set_title(r"one step, $\eta=0.3$ (exaggerated)")
+    return fig
+
+
+K.themed("dd_firstorder", firstorder, alt="the Hebbian step leaves the unit circle; normalising brings it back; Oja's rule lands almost on the same point")
+
+# stability on the circle
+PHI, L1, L2, ETA = TH, LAM[0], LAM[1], 0.02
+th = np.linspace(-np.pi, np.pi, 721)
+dth = -ETA / 2 * (L1 - L2) * np.sin(2 * (th - PHI))
+Rq = L1 * np.cos(th - PHI) ** 2 + L2 * np.sin(th - PHI) ** 2
+
+
+def circle():
+    fig, (a, b) = K.figure(wide=True, h=4.4, ncols=2, gridspec_kw=dict(width_ratios=[1, 1.35]))
+    pts = np.c_[np.cos(th), np.sin(th)]
+    from matplotlib.collections import LineCollection
+    seg = np.stack([pts[:-1], pts[1:]], 1)
+    lc = LineCollection(seg, array=Rq[:-1], cmap="viridis", linewidths=7); a.add_collection(lc)
+    for t0 in np.linspace(-np.pi, np.pi, 24, endpoint=False):
+        v = -ETA / 2 * (L1 - L2) * np.sin(2 * (t0 - PHI)) * 40
+        if abs(v) < 0.02:
+            continue
+        p0 = np.array([np.cos(t0), np.sin(t0)]) * 1.18; tng = np.array([-np.sin(t0), np.cos(t0)])
+        a.annotate("", xy=p0 + tng * v, xytext=p0, arrowprops=dict(arrowstyle="-|>", color=K.INK, lw=1.6, mutation_scale=12))
+    for ang, stable in ((PHI, True), (PHI + np.pi, True), (PHI + np.pi / 2, False), (PHI - np.pi / 2, False)):
+        a.plot(np.cos(ang), np.sin(ang), "o", ms=12, mfc=(K.ACC2 if stable else K.BG), mec=K.ACC2, mew=2.4, zorder=5)
+    a.text(1.32 * np.cos(PHI), 1.32 * np.sin(PHI) + 0.08, r"$+\vec e_1$", color=K.ACC2, fontsize=15, ha="center")
+    a.text(1.3 * np.cos(PHI + np.pi / 2) - 0.05, 1.3 * np.sin(PHI + np.pi / 2), r"$\vec e_2$", color=K.ACC2, fontsize=15, ha="center")
+    a.set_aspect("equal"); a.axis("off"); a.set_xlim(-1.55, 1.55); a.set_ylim(-1.55, 1.55)
+    a.set_title(r"colour: $R=\vec w^\top C\vec w$; arrows: the flow")
+    b.plot(np.degrees(th), dth * 1e3, color=K.ACC)
+    b.axhline(0, color=K.LIGHT, lw=1.4)
+    for ang, stable in ((PHI, True), (PHI - np.pi, True), (PHI + np.pi / 2, False), (PHI - np.pi / 2, False)):
+        b.plot(np.degrees(ang), 0, "o", ms=11, mfc=(K.ACC2 if stable else K.BG), mec=K.ACC2, mew=2.4, zorder=5)
+    b.set_xlabel(r"angle of $\vec w$, $\theta$ (degrees)"); b.set_ylabel(r"$d\theta/dt$ ($\times 10^{-3}$ per step)")
+    b.set_xticks([-180, -90, 0, 90, 180]); b.set_title("filled: stable, open: unstable")
+    return fig
+
+
+K.themed("dd_circle", circle, wide=True, alt="unit circle coloured by output variance with tangential flow arrows towards plus and minus e1; right, the angular speed crosses zero at the four eigen-directions")
+RATE = ETA * (L1 - L2)
+
+K.numbers(len_err=[round(FO['0.1']['oja_len'] - 1, 4), round(FO['0.3']['oja_len'] - 1, 4)], gap_ratio=round(FO['0.3']['gap'] / FO['0.1']['gap'], 1),
+          n_steps=len(OJA) - 1, clip_eigs=[3, 1, 0.3],  # the ManimGX clip's 3-D example (simple-neuron-PCA video)
+          start_angle=round(float(np.degrees(np.arctan2(W0[1], W0[0])))), start_from_e1=round(float(np.degrees(np.arctan2(W0[1], W0[0])) - 30)), firstorder=FO, rate=round(float(RATE), 3), tau_steps=round(float(1 / RATE)), lam_gap=round(float(L1 - L2), 2), eta=ETA,
+          final_w=round(float(np.linalg.norm(OJA[-1])), 3), angle_e1=round(float(ang), 1),
+          hebb_w_400=round(float(np.linalg.norm(HEBB[-1])), 1), hebb_steps=400, var=[1.0, 0.15], theta_deg=30)

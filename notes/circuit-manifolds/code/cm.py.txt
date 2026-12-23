@@ -1,0 +1,330 @@
+"""Simulations for the circuit-manifolds note (Pezon, Schmutz & Gerstner 2026, Neuron).
+
+Our own re-implementation from the paper's STAR Methods: the authors released no code.
+
+Units follow the paper (Table S3): time in ms, tau = 10 ms, maximal rate R = 1/ms.
+A structured circuit model is given by
+    locations z_i ~ rho over a circuit space Z,
+    connectivity  W_ij = f(z_i) . g(z_j)        (rank D)
+and its spiking version (linear-nonlinear-Poisson neurons, Eq. 1)
+    dh_i/dt = -h_i/tau + (1/N) sum_j W_ij s_j(t) + I_ext,i(t),   s_j ~ Poisson(phi(h_j)).
+For large N, h_i(t) = f(z_i) . kappa(t) and the latents obey (Eq. 6)
+    dkappa/dt = -kappa/tau + < g phi(f . kappa + extra) >_rho + I(t).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy.special import erf
+from scipy.stats import norm
+
+TAU = 10.0          # ms
+R = 1.0             # 1/ms  (= 10 / tau)
+
+
+def phi_erf(h, shift=0.0):
+    """transfer function R (1 + erf(h - shift)) / 2 (Figs. 3, S2: shift 0; decision models: shift 1)"""
+    return R * 0.5 * (1.0 + erf(h - shift))
+
+
+# ---------------------------------------------------------------------------------------------
+# circuit structures
+# ---------------------------------------------------------------------------------------------
+@dataclass
+class Circuit:
+    """one structured circuit model, sampled at N neurons"""
+    name: str
+    z: np.ndarray                 # (N, d) locations in circuit space
+    F: np.ndarray                 # (N, D)  f(z_i)
+    G: np.ndarray                 # (N, D)  g(z_i)  (connectivity strength included)
+    shift: float = 0.0            # transfer-function shift
+    fc: np.ndarray | None = None  # (N,) context-input weights (decision models)
+    xi: np.ndarray | None = None  # (N,) task-irrelevant +-1 feature (decision models)
+    extra: dict = field(default_factory=dict)
+
+    @property
+    def N(self):
+        return self.F.shape[0]
+
+    def phi(self, h):
+        return phi_erf(h, self.shift)
+
+
+def _rng(seed):
+    return np.random.default_rng(seed)
+
+
+def gauss_line(N, J=1.0, a=0.5, seed=0, grid=False):
+    """Fig. 3A: z ~ N(0,1) on a line, W_ij = z_i z_j if z_i z_j >= 0 else a z_i z_j  (Eq. 7, rank 2, Eq. 42)"""
+    z = norm.ppf((np.arange(N) + 0.5) / N) if grid else _rng(seed).standard_normal(N)
+    al = np.arccos(a)
+    zp, zm = np.maximum(z, 0), np.minimum(z, 0)
+    F = np.stack([zp + np.cos(al) * zm, -np.sin(al) * zm], 1)
+    return Circuit("line", z[:, None], F, J * F, extra=dict(a=a, J=J))
+
+
+def ring(N, J=1.0, delta=np.pi / 10, seed=0, grid=False, lam=(1.0,)):
+    """Fig. 3C1: angles uniform on the ring; W_ij = J sum_k lam_k cos(k(z_i - z_j) - delta)  (Eqs. 8, 50-52)"""
+    z = (np.arange(N) + 0.5) / N * 2 * np.pi if grid else _rng(seed).uniform(0, 2 * np.pi, N)
+    Fs, Gs = [], []
+    for k, l in enumerate(lam, 1):
+        if l == 0:
+            continue
+        Fs += [np.cos(k * z), np.sin(k * z)]
+        Gs += [J * l * np.cos(k * z + delta), J * l * np.sin(k * z + delta)]
+    return Circuit("ring", z[:, None], np.stack(Fs, 1), np.stack(Gs, 1), extra=dict(J=J, delta=delta, lam=lam))
+
+
+def planar(N, J=1.39, var=0.36, delta=np.pi / 10, seed=0, grid=False):
+    """Fig. 3C2: z ~ N(0, var I) in the plane; W_ij = J z_i^T R(delta) z_j  (Eq. 9)"""
+    if grid:   # deterministic quantile grid in polar coordinates (radius ~ Rayleigh)
+        m = int(np.sqrt(N))
+        r = np.sqrt(var) * np.sqrt(-2 * np.log(1 - (np.arange(m) + 0.5) / m))
+        a = (np.arange(N // m) + 0.5) / (N // m) * 2 * np.pi
+        rr, aa = np.meshgrid(r, a)
+        z = np.stack([(rr * np.cos(aa)).ravel(), (rr * np.sin(aa)).ravel()], 1)
+    else:
+        z = _rng(seed).standard_normal((N, 2)) * np.sqrt(var)
+    c, s = np.cos(delta), np.sin(delta)
+    Rot = np.array([[c, -s], [s, c]])
+    # W_ij = J z_i . (R z_j)
+    return Circuit("planar", z, z.copy(), J * z @ Rot.T, extra=dict(J=J, var=var, delta=delta))
+
+
+# --- the five circuit structures that solve the context-dependent task (Table S1) -------------
+DECISION_J = {"ring": 0.65, "square": 1.0, "cross": 1.5, "clusters": 0.6, "ring2": 0.65}
+JC = 1.5          # context-input strength
+K_RING2 = 0.39    # task-irrelevant coupling in 'ring2' (just below K* = 0.393)
+
+
+def decision(name, N, seed=0, grid=False, J=None):
+    """f(z) = z, g = J f, z uniform over Z; context weights fc = |f1| - |f2|  (Eqs. 55-58, 60)"""
+    rng = _rng(seed)
+    J = DECISION_J[name] if J is None else J
+    u = (np.arange(N) + 0.5) / N
+    if name in ("ring", "ring2"):
+        a = u * 2 * np.pi if grid else rng.uniform(0, 2 * np.pi, N)
+        z = np.stack([np.cos(a), np.sin(a)], 1)
+    elif name == "square":
+        if grid:
+            m = int(round(np.sqrt(N)))
+            g1 = (np.arange(m) + 0.5) / m * 2 - 1
+            z = np.stack(np.meshgrid(g1, g1), -1).reshape(-1, 2)
+        else:
+            z = rng.uniform(-1, 1, (N, 2))
+    elif name == "cross":
+        t = (u * 2 - 1) if grid else rng.uniform(-1, 1, N)
+        arm = (np.arange(N) % 2) if grid else rng.integers(0, 2, N)
+        z = np.where(arm[:, None] == 0, np.stack([t, 0 * t], 1), np.stack([0 * t, t], 1))
+    elif name == "clusters":
+        idx = (np.arange(N) % 4) if grid else rng.integers(0, 4, N)
+        z = np.array([[1, 0], [-1, 0], [0, 1], [0, -1]], float)[idx]
+    else:
+        raise ValueError(name)
+    F = z.copy()
+    G = J * F
+    fc = np.abs(F[:, 0]) - np.abs(F[:, 1])
+    xi = np.where((np.arange(N) % 2 == 0) if grid else rng.random(N) < 0.5, 1.0, -1.0)
+    if name == "ring2":
+        F = np.column_stack([F, xi])
+        G = np.column_stack([G, K_RING2 * xi])
+        z = np.column_stack([z, xi])
+    return Circuit(name, z, F, G, shift=1.0, fc=fc, xi=xi, extra=dict(J=J))
+
+
+# ---------------------------------------------------------------------------------------------
+# latent (large-N) dynamics, Eq. 6, averaged over a dense sample of the circuit space
+# ---------------------------------------------------------------------------------------------
+def latent_rhs(circ: Circuit, kappa, I=None, ctx=0.0):
+    h = circ.F @ kappa
+    if circ.fc is not None and ctx:
+        h = h + JC * ctx * circ.fc
+    dk = -kappa / TAU + circ.G.T @ circ.phi(h) / circ.N
+    if I is not None:
+        dk = dk + I
+    return dk
+
+
+def latent_flow(circ, X, Y, ctx=0.0):
+    """vector field of the 2-D latent dynamics on a grid (first two latents; others held at 0)"""
+    U = np.zeros_like(X)
+    V = np.zeros_like(Y)
+    D = circ.F.shape[1]
+    for idx in np.ndindex(X.shape):
+        k = np.zeros(D)
+        k[0], k[1] = X[idx], Y[idx]
+        d = latent_rhs(circ, k, ctx=ctx)
+        U[idx], V[idx] = d[0], d[1]
+    return U, V
+
+
+def latent_traj(circ, k0, T, dt=0.1, I=None, ctx=0.0):
+    """Euler-integrate the latent dynamics; I(t) -> latent input vector or None"""
+    n = int(T / dt)
+    out = np.empty((n + 1, len(k0)))
+    k = np.array(k0, float)
+    out[0] = k
+    for s in range(n):
+        k = k + dt * latent_rhs(circ, k, None if I is None else I(s * dt), ctx)
+        out[s + 1] = k
+    return out
+
+
+def latent_fixed_points(circ, starts, ctx=0.0):
+    """find fixed points with Newton (scipy.optimize.root) from many starts; returns unique points + stability"""
+    from scipy.optimize import root
+    pts = []
+    for s in starts:
+        r = root(lambda k: latent_rhs(circ, k, ctx=ctx), s, tol=1e-10)
+        if not r.success or np.linalg.norm(latent_rhs(circ, r.x, ctx=ctx)) > 1e-7:
+            continue
+        if any(np.linalg.norm(r.x - p) < 1e-3 * (1 + np.linalg.norm(p)) for p, _ in pts):
+            continue
+        # numerical Jacobian
+        e = 1e-5
+        Jm = np.array([(latent_rhs(circ, r.x + e * v, ctx=ctx) - latent_rhs(circ, r.x - e * v, ctx=ctx)) / (2 * e)
+                       for v in np.eye(len(s))]).T
+        ev = np.linalg.eigvals(Jm)
+        pts.append((r.x, "stable" if np.all(ev.real < 0) else ("unstable" if np.all(ev.real > 0) else "saddle")))
+    return pts
+
+
+# ---------------------------------------------------------------------------------------------
+# spiking network (Eq. 1) with LNP neurons
+# ---------------------------------------------------------------------------------------------
+def simulate_snn(circ: Circuit, T, h0=None, kappa0=None, dt=0.05, seed=1, I=None, ctx=None, ou=None,
+                 tau_lp=5 * TAU, rec_every=1.0, spikes_for=0):
+    """Simulate the spiking network.
+
+    I(t)   -> sensory latent input vector (D_in,) added as F[:, :len] @ I  (input aligned with f, Eq. 55)
+    ctx(t) -> context value Ic(t); adds (1/tau) Jc fc Ic as a current (Eq. 55)
+    ou     -> (theta, sigma) of an Ornstein-Uhlenbeck input zeta(t) xi_i (Eq. 64), in 1/ms
+    Returns dict with t (ms), kappa_hat (projection of h on F), lowpassed spikes s_lp (T_rec, N),
+    and spike raster for the first `spikes_for` neurons.
+    """
+    rng = _rng(seed)
+    N, D = circ.F.shape
+    if h0 is None:
+        h0 = circ.F @ (np.zeros(D) if kappa0 is None else np.asarray(kappa0, float))
+    h = h0.astype(float).copy()
+    proj = np.linalg.pinv(circ.F)                    # kappa_hat = F^+ h
+    n = int(round(T / dt))
+    every = int(round(rec_every / dt))
+    nrec = n // every + 1
+    t_rec = np.arange(nrec) * rec_every
+    K = np.empty((nrec, D))
+    S = np.empty((nrec, N), np.float32)
+    s_lp = np.full(N, 0.0)
+    raster = [[] for _ in range(spikes_for)]
+    zeta = 0.0
+    K[0], S[0] = proj @ h, s_lp
+    decay = np.exp(-dt / TAU)
+    lp_decay = np.exp(-dt / tau_lp)
+    for step in range(1, n + 1):
+        t = step * dt
+        r = circ.phi(h)
+        c = rng.poisson(r * dt).astype(float)        # spike counts in this bin
+        if spikes_for:
+            for i in np.nonzero(c[:spikes_for])[0]:
+                raster[i].append(t)
+        drive = circ.F @ (circ.G.T @ c) / N          # (1/N) sum_j W_ij * spikes_j  (instantaneous jump)
+        ext = 0.0
+        if I is not None:
+            v = np.asarray(I(t), float)
+            ext = ext + circ.F[:, :len(v)] @ v
+        if ctx is not None and circ.fc is not None:
+            ext = ext + JC * ctx(t) * circ.fc / TAU
+        if ou is not None:
+            th, sg = ou
+            zeta += -th * zeta * dt + sg * np.sqrt(2 * th * dt) * rng.standard_normal()
+            ext = ext + zeta * circ.xi
+        h = h * decay + drive + dt * ext
+        s_lp = s_lp * lp_decay + c / tau_lp
+        if step % every == 0:
+            K[step // every] = proj @ h
+            S[step // every] = s_lp
+    return dict(t=t_rec, kappa=K, s_lp=S, raster=raster)
+
+
+# ---------------------------------------------------------------------------------------------
+# the context-dependent decision task (Fig. 4)
+# ---------------------------------------------------------------------------------------------
+I_BAR = 0.1 / TAU          # 1/ms   (= 10 /s)
+I_SD = I_BAR / 5
+OU = (0.1 / TAU, 0.1 / TAU / 5)
+CONDITIONS = [(c, m, x) for x in (+1, -1) for c in (+1, -1) for m in (+1, -1)]   # (color sign, motion sign, context)
+
+
+def task_inputs(conds, t_on=400.0, t_off=300.0, seed=2):
+    """piecewise inputs for a sequence of trials: context + noisy sensory input for t_on, then all off for t_off"""
+    rng = _rng(seed)
+    L = t_on + t_off
+    dt_noise = 1.0
+    noise = rng.standard_normal((int(len(conds) * L / dt_noise) + 2, 2)) * I_SD
+
+    def I(t):
+        k = int(t // L)
+        if k >= len(conds) or (t - k * L) >= t_on:
+            return np.zeros(2)
+        c, m, _ = conds[k]
+        return np.array([c, m]) * I_BAR + noise[int(t / dt_noise)]
+
+    def ctx(t):
+        k = int(t // L)
+        if k >= len(conds) or (t - k * L) >= t_on:
+            return 0.0
+        return float(conds[k][2])
+    return I, ctx, L
+
+
+def run_task(circ, reps=4, t_on=400.0, t_off=300.0, seed=1, dt=0.05):
+    conds = [c for _ in range(reps) for c in CONDITIONS]
+    I, ctx, L = task_inputs(conds, t_on, t_off, seed=seed + 100)
+    out = simulate_snn(circ, len(conds) * L, I=I, ctx=ctx, ou=OU, seed=seed, dt=dt)
+    out.update(conds=conds, L=L, t_on=t_on)
+    # readout with f_out = f1 + f2  (Eq. 59)
+    fout = circ.F[:, 0] + circ.F[:, 1]
+    out["readout"] = out["s_lp"] @ fout / circ.N
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
+# analysis
+# ---------------------------------------------------------------------------------------------
+def pca(X, k):
+    """PCA of a (T, N) activity matrix: returns scores (T,k), loadings (N,k), explained variance ratio"""
+    Xc = X - X.mean(0)
+    U, s, Vt = np.linalg.svd(Xc, full_matrices=False)
+    var = s ** 2 / (s ** 2).sum()
+    return U[:, :k] * s[:k], Vt[:k].T, var
+
+
+def twonn_dimension(P, discard=0.1):
+    """intrinsic dimension of a point cloud with the TwoNN estimator (Facco et al. 2017)"""
+    from scipy.spatial import cKDTree
+    d, _ = cKDTree(P).query(P, k=3)
+    r1, r2 = d[:, 1], d[:, 2]
+    ok = r1 > 0
+    mu = np.sort(r2[ok] / r1[ok])
+    n = len(mu)
+    keep = int(n * (1 - discard))
+    Fm = np.arange(1, n + 1) / n
+    x, y = np.log(mu[:keep]), -np.log(1 - Fm[:keep])
+    return float((x @ y) / (x @ x))
+
+
+def n_components(P, k=10, factor=6.0):
+    """number of connected components of a point cloud: link points closer than `factor` x the median
+    k-th neighbour distance (single linkage), then count components with more than 1% of the points"""
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    tree = cKDTree(P)
+    dk, _ = tree.query(P, k=k + 1)
+    eps = factor * np.median(dk[:, -1])
+    pairs = tree.query_pairs(eps, output_type="ndarray")
+    from scipy.sparse import coo_matrix
+    A = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(len(P), len(P)))
+    nc, lab = connected_components(A, directed=False)
+    sizes = np.bincount(lab)
+    return int((sizes > 0.01 * len(P)).sum())

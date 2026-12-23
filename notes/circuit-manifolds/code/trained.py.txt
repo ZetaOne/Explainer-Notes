@@ -1,0 +1,107 @@
+"""A rank-2 rate RNN trained with PyTorch on the context-dependent task (Mante et al. 2013 style),
+in the parametrisation of Dubreuil et al. 2022:  W = (m1 n1^T + m2 n2^T) / N.
+
+Each neuron i is then described by its connectivity coordinates (I_color, I_motion, I_ctxA, I_ctxB,
+m1, m2, n1, n2, w_out): a point in a 9-D "circuit space" that training discovers rather than us
+choosing it. We ask the paper's question of this network: does the cloud of neuron embeddings (PC
+loadings) reflect that circuit space?
+
+    ../../.venv/bin/python trained.py      -> _cache/trained.npz
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import torch
+
+CACHE = Path(__file__).with_name("_cache")
+N, RANK, DT, TAU = 256, 2, 5.0, 20.0          # ms
+T_FIX, T_STIM, T_DEL, T_DEC = 100, 500, 0, 300
+STEPS = int((T_FIX + T_STIM + T_DEL + T_DEC) / DT)
+
+
+def make_batch(bs, gen, coh=(2, 4, 8), noise=0.1):
+    """inputs (bs, T, 4): color, motion (noisy, during stim), context A, context B (whole trial)"""
+    t = torch.arange(STEPS) * DT
+    stim = ((t >= T_FIX) & (t < T_FIX + T_STIM)).float()
+    dec = (t >= T_FIX + T_STIM + T_DEL).float()
+    c = torch.tensor(coh, dtype=torch.float32)[torch.randint(len(coh), (bs,), generator=gen)] / 10
+    c *= torch.randint(0, 2, (bs,), generator=gen).float() * 2 - 1
+    m = torch.tensor(coh, dtype=torch.float32)[torch.randint(len(coh), (bs,), generator=gen)] / 10
+    m *= torch.randint(0, 2, (bs,), generator=gen).float() * 2 - 1
+    ctx = torch.randint(0, 2, (bs,), generator=gen)                      # 0: color, 1: motion
+    u = torch.zeros(bs, STEPS, 4)
+    u[:, :, 0] = (c[:, None] + noise * torch.randn(bs, STEPS, generator=gen)) * stim
+    u[:, :, 1] = (m[:, None] + noise * torch.randn(bs, STEPS, generator=gen)) * stim
+    u[:, :, 2] = (ctx == 0).float()[:, None]
+    u[:, :, 3] = (ctx == 1).float()[:, None]
+    target = torch.where(ctx == 0, torch.sign(c), torch.sign(m))[:, None].expand(bs, STEPS) * dec
+    mask = dec[None].expand(bs, STEPS)
+    return u, target, mask, c, m, ctx
+
+
+class LowRankRNN(torch.nn.Module):
+    def __init__(self, seed=0):
+        super().__init__()
+        g = torch.Generator().manual_seed(seed)
+        self.I = torch.nn.Parameter(torch.randn(4, N, generator=g))
+        self.m = torch.nn.Parameter(torch.randn(N, RANK, generator=g))
+        self.n = torch.nn.Parameter(torch.randn(N, RANK, generator=g))
+        self.w = torch.nn.Parameter(torch.randn(N, generator=g))
+
+    def forward(self, u, noise=0.05, gen=None):
+        bs = u.shape[0]
+        x = torch.zeros(bs, N)
+        xs, ys = [], []
+        a = DT / TAU
+        for s in range(STEPS):
+            r = torch.tanh(x)
+            rec = (r @ self.n) @ self.m.T / N
+            x = x + a * (-x + rec + u[:, s] @ self.I)
+            if noise:
+                x = x + noise * np.sqrt(a) * torch.randn(bs, N, generator=gen)
+            xs.append(x)
+            ys.append(torch.tanh(x) @ self.w / np.sqrt(N))
+        return torch.stack(xs, 1), torch.stack(ys, 1)
+
+
+def train(iters=1500, seed=0, lr=3e-3):
+    torch.manual_seed(seed)
+    gen = torch.Generator().manual_seed(seed + 1)
+    net = LowRankRNN(seed)
+    opt = torch.optim.Adam(net.parameters(), lr=lr)
+    hist = []
+    for it in range(iters):
+        u, tgt, mask, *_ = make_batch(64, gen)
+        _, y = net(u, gen=gen)
+        loss = (((y - tgt) ** 2) * mask).sum() / mask.sum()
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        hist.append(loss.item())
+        if it % 100 == 0:
+            print(it, round(loss.item(), 4), flush=True)
+    return net, np.array(hist)
+
+
+def evaluate(net, n=400, seed=5):
+    gen = torch.Generator().manual_seed(seed)
+    u, tgt, mask, c, m, ctx = make_batch(n, gen)
+    with torch.no_grad():
+        x, y = net(u, gen=gen)
+    dec = mask[0] > 0
+    choice = torch.sign(y[:, dec].mean(1))
+    acc = (choice == tgt[:, -1]).float().mean().item()
+    return x.numpy(), y.numpy(), acc, c.numpy(), m.numpy(), ctx.numpy(), choice.numpy()
+
+
+if __name__ == "__main__":
+    CACHE.mkdir(exist_ok=True)
+    torch.set_num_threads(4)
+    net, hist = train()
+    x, y, acc, c, m, ctx, choice = evaluate(net)
+    print("accuracy", acc)
+    P = {k: v.detach().numpy() for k, v in net.named_parameters()}
+    np.savez_compressed(CACHE / "trained.npz", x=np.tanh(x[:, ::5]).astype(np.float32), y=y, acc=acc, c=c, m_coh=m,
+                        ctx=ctx, choice=choice, loss=hist, I=P["I"], m=P["m"], n=P["n"], w=P["w"])

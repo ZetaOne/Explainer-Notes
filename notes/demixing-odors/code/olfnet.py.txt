@@ -1,0 +1,106 @@
+"""The bulb-cortex network of Grabska-Barwinska et al. (2017), Online Methods eqs (1), (2), (22b), (25)-(36), in numpy.
+
+Re-implemented from the paper for these notes (their Matlab code: github.com/agnigb/olfaction). Symbols as in the paper:
+  c[j]     true log-concentration of odor j (0 = absent)          cbar[j]  mean-concentration cell j (piriform)
+  r[i]     ORN spike count of receptor type i in a window Dt       m[i]     mitral cell i
+  gs[i,k]  granule spine (cell k, mitral i)                       g[k]     granule soma k
+"""
+from __future__ import annotations
+
+import numpy as np
+
+# ---- parameters (section "Parameters") -------------------------------------------------------
+K, N, NG = 640, 160, 480
+P_PRIOR, B_PRIOR = 3 / K, 3.0
+A0_, B0 = 1 / 3, 27 / K            # alpha0, beta0: alpha0*beta0 = p_prior*beta_prior
+DT_WIN = 0.050                      # s, spike-count window
+TAU_C, TAU_M, TAU_G = 0.010, 0.010, 0.005
+W_MG, P_MG = 1 / np.sqrt(20), 0.5
+A0, P_A = 15.0, 0.2
+DT = 1e-4                           # s
+
+
+def digamma(x):
+    """psi(x) for x > 0 (recurrence up to 6, then the asymptotic series); no scipy needed (runs in Pyodide)."""
+    x = np.asarray(x, float).copy()
+    acc = np.zeros_like(x)
+    while True:
+        small = x < 6
+        if not small.any():
+            break
+        acc[small] -= 1 / x[small]
+        x[small] += 1
+    x2 = 1 / (x * x)
+    return acc + np.log(x) - 0.5 / x - x2 * (1 / 12 - x2 * (1 / 120 - x2 * (1 / 252 - x2 * (1 / 240 - x2 / 132))))
+
+
+class Net:
+    def __init__(self, seed=0):
+        rng = np.random.default_rng(seed)
+        self.rng = rng
+        # granule -> mitral weights (32)-(33): three main granule cells per mitral cell (always connected),
+        # three more on either side (connected with probability p_mg)
+        i = np.arange(N)[:, None]; k = np.arange(NG)[None, :]
+        d = np.abs(((k - 3 * i - 1) + NG // 2) % NG - NG // 2)          # circular distance to the centre 3i+1
+        x = np.where(d <= 1, 1.0, np.where(d <= 4, (rng.random((N, NG)) < P_MG).astype(float), 0.0))
+        self.wmg = W_MG * x                                              # (N, NG)
+        self.wgm = self.wmg.T.copy()                                     # (34) reciprocal
+        xA = (rng.random((N, K)) < P_A).astype(float)                    # (35)-(36): cortex j -> the 3 main granule cells of group i
+        self.A = A0 * xA[np.arange(NG) // 3]                            # (NG, K)
+        self.W = (self.wmg * self.wgm.T) @ self.A                       # (29): ORN weights w_ij, (N, K)
+        self.beta = B0 / (1 + B0 * self.W.sum(0))                        # (22b)
+        self.nu0 = rng.normal(10, 1, N)                                  # Hz
+        self.gam = np.exp(rng.normal(0.5, 0.275, N))                     # gamma_i
+        self.unknown = None
+
+    def F(self, cbar):                                                   # (26)
+        return self.beta * np.exp(digamma(np.maximum(cbar, 1e-12) / self.beta))
+
+    def rates(self, c, w_unknown=None):                                  # (1), Hz
+        nu = self.nu0 + self.W @ c / DT_WIN
+        if w_unknown is not None:
+            nu = nu + w_unknown / DT_WIN
+        return nu
+
+    def run(self, c, t_on=0.1, T=0.4, feedback=1.0, w_unknown=None, record=("cbar", "m"), every=10, seed=None, settle=1.0):
+        """Simulate eq (28). Odor c (log-concentrations) switches on at t_on. feedback scales mitral -> cortex drive
+        (0.01 = the paper's 'anaesthetised' cortex). Returns dict of recorded arrays, time in s relative to onset."""
+        rng = np.random.default_rng(seed)
+        nwin = int(round(DT_WIN / DT))
+        cbar = A0_ * self.beta.copy(); m = np.sqrt(self.gam * self.nu0 * DT_WIN / (self.nu0 * DT_WIN + self.W @ self.F(cbar)))
+        g = self.A @ self.F(cbar); gs = self.wgm * m[None, :] * g[:, None]   # (NG, N) spines g_ik stored as [k, i]
+        buf = np.zeros((nwin, N)); r = np.zeros(N)
+        nu_bg = self.nu0; nu_od = self.rates(c, w_unknown)
+        steps_settle = int(settle / DT); steps = int((t_on + T) / DT)
+        out = {k: [] for k in record}; out["t"] = []; out["r"] = []
+        for s in range(-steps_settle, steps):
+            t = s * DT
+            nu = nu_od if t >= t_on else nu_bg
+            spk = rng.poisson(nu * DT)
+            r += spk - buf[s % nwin]; buf[s % nwin] = spk
+            Fc = self.F(cbar)
+            drive = (m * m / self.gam) @ self.W                          # sum_i gamma_i^-1 m_i^2 w_ij
+            dc = (self.beta * A0_ - cbar + self.beta * Fc * drive * feedback) / TAU_C            # (28a)
+            dm = (-m * m * self.nu0 * DT_WIN + self.gam * r - m * np.einsum("ik,ki->i", self.wmg, gs)) / TAU_M   # (28b)
+            dgs = (-gs + self.wgm * m[None, :] * g[:, None]) / TAU_G     # (28c)
+            dg = (-g + self.A @ Fc) / TAU_G                              # (28d)
+            cbar = np.maximum(cbar + DT * dc, 1e-9); m = np.maximum(m + DT * dm, 0); gs += DT * dgs; g += DT * dg
+            if s == -1:                                                  # end of settling: 10 % noise, as in the paper
+                cbar *= 1 + 0.1 * rng.standard_normal(K); m *= 1 + 0.1 * rng.standard_normal(N)
+                g *= 1 + 0.1 * rng.standard_normal(NG); cbar = np.maximum(cbar, 1e-9)
+            if s >= 0 and s % every == 0:
+                out["t"].append(t - t_on); out["r"].append(r.copy())
+                if "cbar" in record: out["cbar"].append(cbar.copy())
+                if "m" in record: out["m"].append(m.copy())
+                if "g" in record: out["g"].append(g.copy())
+        return {k: np.array(v) for k, v in out.items()}
+
+    def template(self, r):
+        """template matching: cosine between ORN counts and each odor's weight vector (49)"""
+        return (r @ self.W) / (np.linalg.norm(r) * np.linalg.norm(self.W, axis=0) + 1e-12)
+
+
+def scene(n_odors, conc=3.0, seed=None):
+    rng = np.random.default_rng(seed)
+    c = np.zeros(K); idx = rng.choice(K, n_odors, replace=False); c[idx] = conc
+    return c, idx

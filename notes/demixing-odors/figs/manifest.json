@@ -1,0 +1,183 @@
+{
+ "cells": {
+  "alt": "three columns of traces: ORN counts, mitral activity, cortex activity; mitral activity is cancelled only when the odor is known and cortex is working",
+  "dark": {
+   "file": "cells-dark.svg",
+   "png": "cells-dark.png"
+  },
+  "dpi": 300,
+  "file": "cells.svg",
+  "png": "cells.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "circuit": {
+  "alt": "circuit: ORNs drive mitral cells; mitral cells drive cortex; cortex feeds back to granule cells, which inhibit mitral cells",
+  "caption": "",
+  "captions": [
+   "Each receptor type $i$ reports a spike count $r_i$ in a 50 ms window.",
+   "Each receptor type drives one (meta-)mitral cell.",
+   "Mitral cells excite the mean-concentration cells $\\bar c_j$ in piriform cortex, one per known odor.",
+   "Cortex sends its current guess back to the bulb's granule cells: what the ORNs *should* be doing.",
+   "Granule cells divide the mitral response by that prediction. Explained input is cancelled; what is left drives cortex further."
+  ],
+  "dark": {
+   "file": "circuit-dark.svg",
+   "png": "circuit-dark.png"
+  },
+  "dpi": 300,
+  "file": "circuit.svg",
+  "kind": "anim",
+  "png": "circuit.png",
+  "script": "figs.py",
+  "steps": 5,
+  "wide": true
+ },
+ "dd_digamma": {
+  "alt": "log-log plot of exp(digamma(x)) with the approximations x^2/2, x-1/2 and exp(-gamma-1/x)",
+  "dark": {
+   "file": "dd_digamma-dark.svg",
+   "png": "dd_digamma-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_digamma.svg",
+  "png": "dd_digamma.png",
+  "script": "figs.py",
+  "wide": false
+ },
+ "dd_explain": {
+  "alt": "receptor plane with three odor directions; a sniff at (4,4); the prediction path heads along odor 3",
+  "caption": "",
+  "captions": [
+   "Three odors: each is a direction in receptor space (odor 3 drives both receptors).",
+   "One sniff: 4 spikes on each receptor. Odor 3 alone, or odors 1 and 2 together, could explain it.",
+   "The update moves the prediction towards the sniff, giving credit multiplicatively.",
+   "The sparse prior settles the tie: one odor (3) beats two, and the others are explained away."
+  ],
+  "dark": {
+   "file": "dd_explain-dark.svg",
+   "png": "dd_explain-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_explain.svg",
+  "kind": "anim",
+  "png": "dd_explain.png",
+  "script": "figs.py",
+  "steps": 4,
+  "wide": false
+ },
+ "dd_meanfield": {
+  "alt": "contours of the exact two-odor posterior, tilted (negative correlation), and of the axis-aligned factorised approximation",
+  "dark": {
+   "file": "dd_meanfield-dark.svg",
+   "png": "dd_meanfield-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_meanfield.svg",
+  "png": "dd_meanfield.png",
+  "script": "figs.py",
+  "wide": false
+ },
+ "dd_split": {
+  "alt": "left: the three rates and the expected credit for 6 spikes; right: the share vector as a point in a triangle",
+  "dark": {
+   "file": "dd_split-dark.svg",
+   "png": "dd_split-dark.png"
+  },
+  "dpi": 300,
+  "file": "dd_split.svg",
+  "png": "dd_split.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "demix_play": {
+  "dark": {
+   "png": "demix_play-dark.png"
+  },
+  "dpi": 300,
+  "kind": "widget-still",
+  "png": "demix_play.png",
+  "script": "figs.py"
+ },
+ "evolution": {
+  "alt": "four bar charts of 640 odors: template, then the network at 20, 50 and 150 ms; the three presented odors rise above the rest",
+  "caption": "One sniff of three odors, through time.",
+  "captions": [
+   "Feed-forward template matching: the presented odors are high, but 32 others beat the weakest one.",
+   "The network at 20 ms is still close to template matching: 9 false positives.",
+   "At 50 ms the rich get richer: 0 false positives; the presented odors stand apart.",
+   "At 150 ms the presented odors are more than ten times above every other odor (0 false positives)."
+  ],
+  "dark": {
+   "file": "evolution-dark.svg",
+   "png": "evolution-dark.png"
+  },
+  "dpi": 300,
+  "file": "evolution.svg",
+  "kind": "anim",
+  "png": "evolution.png",
+  "script": "figs.py",
+  "steps": 4,
+  "wide": false
+ },
+ "generative": {
+  "alt": "weight patterns of three odors stacking up into the ORN drive, then a Poisson sample",
+  "caption": "",
+  "captions": [
+   "Odor 1 activates a sparse but spread-out set of receptor types.",
+   "Odor 2 overlaps with it.",
+   "Odor 3 too: no receptor type belongs to one odor.",
+   "Add background ($\\nu_{0,i}\\Delta t\\approx 0.5$): the expected count of each receptor type.",
+   "Each sniff gives one noisy Poisson sample. Demixing must work backwards from these dots."
+  ],
+  "dark": {
+   "file": "generative-dark.svg",
+   "png": "generative-dark.png"
+  },
+  "dpi": 300,
+  "file": "generative.svg",
+  "kind": "anim",
+  "png": "generative.png",
+  "script": "figs.py",
+  "steps": 5,
+  "wide": true
+ },
+ "prior": {
+  "alt": "left: spike-and-slab prior with a point mass at zero; right: gamma density on log axes",
+  "dark": {
+   "file": "prior-dark.svg",
+   "png": "prior-dark.png"
+  },
+  "dpi": 300,
+  "file": "prior.svg",
+  "png": "prior.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "roc": {
+  "alt": "generalised ROC curves: with 5 odors the network finds far more odors than template matching at every false-positive count",
+  "dark": {
+   "file": "roc-dark.svg",
+   "png": "roc-dark.png"
+  },
+  "dpi": 300,
+  "file": "roc.svg",
+  "png": "roc.png",
+  "script": "figs.py",
+  "wide": true
+ },
+ "settle": {
+  "alt": "bars of all 640 odors over time; three blue bars rise while red ones sink, and mean mitral activity falls",
+  "dark": {
+   "file": "settle_still-dark.png",
+   "gif": "settle-dark.webp",
+   "still": "settle_still-dark.png"
+  },
+  "dpi": 300,
+  "file": "settle_still.png",
+  "gif": "settle.webp",
+  "script": "figs.py",
+  "still": "settle_still.png",
+  "wide": true
+ }
+}

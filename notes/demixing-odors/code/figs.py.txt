@@ -1,0 +1,322 @@
+"""Figures for the demixing-odors note: every panel comes from olfnet.py (our re-implementation of the paper's network).
+Slow simulations are cached in figs/_sims.npz (delete it to recompute)."""
+import os
+os.environ.setdefault("OMP_NUM_THREADS", "1"); os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+import sys
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+from matplotlib.patches import FancyBboxPatch, Circle
+
+sys.path.insert(0, str(Path(__file__).parent))
+from olfnet import A0_, B0, B_PRIOR, DT_WIN, K, N, P_PRIOR, Net, scene  # noqa: E402
+from sciviz import notefig as K_  # noqa: E402
+
+K_.use(__file__)
+FIGS = Path(__file__).parent / "figs"
+NET = Net(0)
+TH = 0.076                                       # the paper's detection threshold on cbar (Fig. 5)
+# an unknown odor: the weight pattern of a known odor with the receptor types shuffled (no known odor matches it)
+UNKNOWN_W = 3.0 * NET.W[np.random.default_rng(4).permutation(N), 0]
+
+
+# ---------------------------------------------------------------------------------------------
+def _trial(args):
+    kind, n_odors, seed = args
+    net = Net(0)
+    if kind == "scene":
+        c, idx = scene(n_odors, seed=seed)
+        o = net.run(c, T=0.3, seed=seed + 1, settle=0.3, record=("cbar",), every=50)
+        return idx, o["t"], o["cbar"], o["r"]
+    if kind in ("known", "anaesth", "unknown"):
+        c = np.zeros(K); wu = None
+        if kind == "unknown":
+            wu = UNKNOWN_W
+        else:
+            c[0] = 3.0
+        o = net.run(c, t_on=0.05, T=0.3, seed=seed, settle=0.3, feedback=0.01 if kind == "anaesth" else 1.0,
+                    w_unknown=wu, record=("cbar", "m", "g"), every=20)
+        return o["t"], o["r"], o["m"], o["g"], o["cbar"]
+
+
+def sims():
+    cache = FIGS / "_sims.npz"
+    if cache.exists():
+        return dict(np.load(cache, allow_pickle=True))
+    out = {}
+    with Pool(min(16, os.cpu_count() or 4)) as P:
+        # one 3-odor scene, finely sampled, for Fig. 2-style panels and the GIF
+        c, idx = scene(3, seed=1)
+        o = NET.run(c, T=0.3, seed=2, settle=0.5, record=("cbar", "m"), every=20)
+        out.update(ex_idx=idx, ex_t=o["t"], ex_cbar=o["cbar"], ex_m=o["m"], ex_r=o["r"])
+        # known / anaesthetised / unknown, 10 trials each (as the paper)
+        for kind in ("known", "anaesth", "unknown"):
+            rs = P.map(_trial, [(kind, 0, 100 + s) for s in range(10)])
+            for j, name in enumerate(("t", "r", "m", "g", "cbar")):
+                out[f"{kind}_{name}"] = np.mean([r[j] for r in rs], axis=0) if name != "t" else rs[0][0]
+        # ROC trials: 1, 3, 5 odors
+        for no in (1, 3, 5):
+            rs = P.map(_trial, [("scene", no, 1000 * no + s) for s in range(40)])
+            out[f"roc{no}_idx"] = np.array([r[0] for r in rs]); out[f"roc{no}_t"] = rs[0][1]
+            out[f"roc{no}_cbar"] = np.array([r[2] for r in rs]); out[f"roc{no}_r"] = np.array([r[3] for r in rs])
+    np.savez_compressed(cache, **out)
+    return out
+
+
+S = sims()
+
+
+# ---- 1. the circuit (animation) ----------------------------------------------------------------
+def node(ax, x, y, col, r=0.17, fill=True):
+    return ax.add_patch(Circle((x, y), r, fc=col if fill else "none", ec=col, lw=2.2, zorder=3))
+
+
+def arrow(ax, a, b, col, style="-|>", rad=0.0, lw=2.0):
+    return ax.annotate("", xy=b, xytext=a, arrowprops=dict(arrowstyle=style, color=col, lw=lw, shrinkA=10, shrinkB=10,
+                                                           mutation_scale=16, connectionstyle=f"arc3,rad={rad}"), zorder=2)
+
+
+def circuit():
+    fig, ax = K_.figure(wide=True, h=5.0)
+    ax.set_xlim(0, 12); ax.set_ylim(-0.75, 5.1); ax.axis("off"); ax.set_aspect("equal")
+    cols = [K_.ACC, K_.ORANGE, K_.PURPLE]
+    ys = [3.8, 2.4, 1.0]
+    s1 = [ax.text(0.9, 4.65, "receptor neurons\n(ORNs)", ha="center", fontsize=14)]
+    s2 = [ax.text(4.0, 4.65, "mitral cells", ha="center", fontsize=14)]
+    s3 = [ax.text(9.9, 4.65, "piriform cortex: " + r"$\bar c_j$", ha="center", fontsize=14)]
+    s4 = [ax.text(6.0, -0.65, "granule cells", ha="center", fontsize=14)]
+    for y, cl in zip(ys, cols):
+        s1 += [node(ax, 0.9, y, cl), ax.text(0.5, y, r"$r_i$", ha="right", va="center", fontsize=16)]
+        s2 += [node(ax, 4.0, y, cl, fill=False), arrow(ax, (0.9, y), (4.0, y), cl)]
+        s4 += [node(ax, 6.0, y - 0.6, K_.GREY, r=0.12)]
+    cy = [4.0, 3.1, 2.2, 1.3, 0.4]
+    for j, y in enumerate(cy):
+        s3 += [node(ax, 9.9, y, K_.INK if j == 1 else K_.LIGHT, r=0.15)]
+    for y in ys:
+        for y2 in cy[::2]:
+            s3 += [arrow(ax, (4.0, y), (9.9, y2), K_.LIGHT, lw=1.2)]
+    s3 += [ax.text(6.9, 4.2, r"excite, via $w_{ij}$", fontsize=13.5, bbox=K_.BOX)]
+    fb = [arrow(ax, (9.9, 2.2), (6.0, y - 0.6), K_.ACC2, rad=-0.15, lw=1.6) for y in ys]
+    fb += [ax.text(7.0, -0.05, r"feedback: prediction $\sum_j w_{ij}\bar c_j$", fontsize=13.5, color=K_.ACC2, bbox=K_.BOX)]
+    inh = [arrow(ax, (6.0, y - 0.6), (4.0, y), K_.ACC2, style="-[", rad=0.25, lw=2.0) for y in ys]
+    inh += [ax.text(4.0, -0.1, "divisive\ninhibition", ha="center", fontsize=13.5, color=K_.ACC2)]
+    for i, grp in enumerate([s1, s2, s3, s4 + fb, inh], 1):
+        K_.step(grp, i)
+    return fig
+
+
+K_.themed("circuit", circuit, kind="anim", labels=False, wide=True,
+          alt="circuit: ORNs drive mitral cells; mitral cells drive cortex; cortex feeds back to granule cells, which inhibit mitral cells",
+          captions=["Each receptor type $i$ reports a spike count $r_i$ in a 50 ms window.",
+                    "Each receptor type drives one (meta-)mitral cell.",
+                    "Mitral cells excite the mean-concentration cells $\\bar c_j$ in piriform cortex, one per known odor.",
+                    "Cortex sends its current guess back to the bulb's granule cells: what the ORNs *should* be doing.",
+                    "Granule cells divide the mitral response by that prediction. Explained input is cancelled; what is left drives cortex further."])
+
+# ---- 2. the generative model (animation) ---------------------------------------------------------
+idx3 = S["ex_idx"]
+ii = np.arange(N)
+
+
+def generative():
+    fig, axs = K_.figure(wide=True, h=5.0, nrows=2, sharex=True)
+    odor_cols = [K_.ACC, K_.ORANGE, K_.PURPLE]
+    bottom = np.zeros(N)
+    for k, j in enumerate(idx3):
+        w = NET.W[:, j] * 3.0
+        K_.step(axs[0].bar(ii, w, bottom=bottom, width=1.0, color=odor_cols[k], lw=0).patches, k + 1)
+        bottom += w
+    K_.step(axs[0].text(2, bottom.max() * 0.95, "three odors, each with $c_j = 3$: their patterns $w_{ij}c_j$ add",
+                        fontsize=13, va="top", bbox=K_.BOX), 1)
+    axs[0].set_ylabel(r"$\sum_j w_{ij} c_j$"); axs[0].set_ylim(0, bottom.max() * 1.45)
+    rate = NET.nu0 * DT_WIN + bottom
+    K_.step(axs[1].plot(ii, rate, color=K_.INK, lw=2, drawstyle="steps-mid")[0], 4)
+    rr = np.random.default_rng(3).poisson(rate)
+    K_.step(axs[1].plot(ii, rr, "o", ms=4.5, color=K_.ACC2)[0], 5)
+    K_.step(axs[1].text(2, max(rate.max(), rr.max()) * 1.35, "expected count (line), one Poisson sample $r_i$ (dots)", fontsize=13, va="top", bbox=K_.BOX), 5)
+    axs[1].set_ylabel("spikes / 50 ms"); axs[1].set_xlabel("receptor type $i$"); axs[1].set_ylim(0, max(rate.max(), rr.max()) * 1.4)
+    return fig
+
+
+K_.themed("generative", generative, kind="anim", labels=False, wide=True,
+          alt="weight patterns of three odors stacking up into the ORN drive, then a Poisson sample",
+          captions=["Odor 1 activates a sparse but spread-out set of receptor types.",
+                    "Odor 2 overlaps with it.", "Odor 3 too: no receptor type belongs to one odor.",
+                    "Add background ($\\nu_{0,i}\\Delta t\\approx 0.5$): the expected count of each receptor type.",
+                    "Each sniff gives one noisy Poisson sample. Demixing must work backwards from these dots."])
+
+# ---- 3. prior and its gamma approximation ------------------------------------------------------------
+from math import gamma as G  # noqa: E402
+
+
+def prior():
+    fig, (a, b) = K_.figure(wide=True, h=3.9, ncols=2)
+    cc = np.linspace(0.001, 15, 600)
+    a.bar([0], [1 - P_PRIOR], width=0.4, color=K_.GREY)
+    a.plot(cc, P_PRIOR * np.exp(-cc / B_PRIOR) / B_PRIOR * 50, color=K_.BLUE)
+    a.text(0.45, 0.9, r"$1-p_{\rm prior}=0.995$: absent", fontsize=13)
+    a.text(3.5, 0.16, r"$50\times p_{\rm prior}\,e^{-c/\beta_{\rm prior}}/\beta_{\rm prior}$", color=K_.BLUE, fontsize=13)
+    a.set_xlabel("log-concentration $c_j$"); a.set_ylabel("mass / density"); a.set_title("exact prior: spike and slab")
+    cg = np.geomspace(1e-5, 1, 400)
+    b.loglog(cg, cg ** (A0_ - 1) * np.exp(-cg / B0) / (G(A0_) * B0 ** A0_), color=K_.ACC)
+    b.axvline(A0_ * B0, color=K_.GREY, ls="--", lw=1.6)
+    b.text(A0_ * B0 * 1.25, 3e2, r"mean $\alpha_0\beta_0=p_{\rm prior}\beta_{\rm prior}$", fontsize=12.5)
+    b.set_xlabel("$c_j$"); b.set_ylabel("density"); b.set_title(r"smooth stand-in: gamma, $\alpha_0=1/3$")
+    return fig
+
+
+K_.themed("prior", prior, wide=True, alt="left: spike-and-slab prior with a point mass at zero; right: gamma density on log axes")
+
+# ---- 4. inference unfolding (animation; the paper's Fig. 2) ---------------------------------------
+t, cb, rr_t, idx = S["ex_t"], S["ex_cbar"], S["ex_r"], S["ex_idx"]
+others = np.setdiff1d(np.arange(K), idx)
+order = np.concatenate([idx, others])
+k20 = np.argmin(abs(t - 0.02))
+PANELS = [("template", rr_t[k20] @ NET.W, r"template $\sum_i r_i w_{ij}$, 20 ms"),
+          ("20", cb[k20], r"network $\bar c_j$, 20 ms"),
+          ("50", cb[np.argmin(abs(t - 0.05))], r"network $\bar c_j$, 50 ms"),
+          ("150", cb[np.argmin(abs(t - 0.15))], r"network $\bar c_j$, 150 ms")]
+FP = {key: int((v[others] > v[idx].min()).sum()) for key, v, _ in PANELS}
+
+
+def bars(ax, v, norm=False):
+    vv = v[order] / (v.max() if norm else 1)
+    return [ax.bar(np.arange(3, K), vv[3:], width=1.6, color=K_.RED, lw=0, alpha=0.75).patches,
+            ax.bar([0, 6, 12], vv[:3], width=5, color=K_.BLUE, lw=0).patches]
+
+
+def evolution():
+    fig, axs = K_.figure(h=6.4, nrows=2, ncols=2, sharex=True)
+    for s, (ax, (key, v, title)) in enumerate(zip(axs.flat, PANELS), 1):
+        art = bars(ax, v, key == "template")
+        ax.set_yscale("log"); ax.set_ylim((1e-2, 1.5) if key == "template" else (1e-3, 6))
+        ax.set_title(title)
+        art += [ax.text(0.97, 0.95, f"{FP[key]} false pos.", transform=ax.transAxes, ha="right", va="top", fontsize=13, bbox=K_.BOX)]
+        K_.step(art, s)
+    for ax in axs[1]:
+        ax.set_xlabel("odor $j$")
+    fig.tight_layout(h_pad=1.2)
+    return fig
+
+
+K_.themed("evolution", evolution, kind="anim",
+          alt="four bar charts of 640 odors: template, then the network at 20, 50 and 150 ms; the three presented odors rise above the rest",
+          caption="One sniff of three odors, through time.",
+          captions=[f"Feed-forward template matching: the presented odors are high, but {FP['template']} others beat the weakest one.",
+                    f"The network at 20 ms is still close to template matching: {FP['20']} false positives.",
+                    f"At 50 ms the rich get richer: {FP['50']} false positives; the presented odors stand apart.",
+                    f"At 150 ms the presented odors are more than ten times above every other odor ({FP['150']} false positives)."])
+
+# ---- 5. known / anaesthetised / unknown (the paper's Fig. 4) -------------------------------------
+TOP = {"known": np.argsort(NET.W[:, 0])[::-1][:8], "anaesth": np.argsort(NET.W[:, 0])[::-1][:8],
+       "unknown": np.argsort(UNKNOWN_W)[::-1][:8]}
+
+
+def cells():
+    fig, axs = K_.figure(wide=True, h=7.0, nrows=3, ncols=3, sharex=True, sharey="row")
+    pal = [K_.BLUE, K_.ORANGE, K_.ACC, K_.ACC2, K_.GREEN, K_.PURPLE, K_.RED, K_.GREY]
+    for col, (kind, title) in enumerate([("known", "known odor"), ("anaesth", "cortex anaesthetised"), ("unknown", "unknown odor")]):
+        tt = S[f"{kind}_t"] * 1e3
+        for q, i in enumerate(TOP[kind]):
+            axs[0, col].plot(tt, S[f"{kind}_r"][:, i], color=pal[q], lw=1.6)
+            axs[1, col].plot(tt, S[f"{kind}_m"][:, i], color=pal[q], lw=1.6)
+        axs[2, col].plot(tt, S[f"{kind}_cbar"][:, 1:], color=K_.GREY, lw=0.6, alpha=0.6)
+        if kind != "unknown":
+            axs[2, col].plot(tt, S[f"{kind}_cbar"][:, 0], color=K_.ACC, lw=2.8)
+        axs[0, col].set_title(title)
+        axs[2, col].set_xlabel("time from onset (ms)")
+    for r_, lab in enumerate(["ORN count", "mitral $m_i$", r"cortex $\bar c_j$"]):
+        axs[r_, 0].set_ylabel(lab)
+    axs[1, 0].set_ylim(0, None)
+    fig.tight_layout(h_pad=1.6)
+    return fig
+
+
+K_.themed("cells", cells, wide=True, alt="three columns of traces: ORN counts, mitral activity, cortex activity; mitral activity is "
+          "cancelled only when the odor is known and cortex is working")
+
+# ---- 6. ROC: network versus template matching (the paper's Fig. 7) --------------------------------
+ROC = {}
+for no in (1, 3, 5):
+    idxs, tt, cbs, rs = S[f"roc{no}_idx"], S[f"roc{no}_t"], S[f"roc{no}_cbar"], S[f"roc{no}_r"]
+    k50 = np.argmin(abs(tt - 0.05))
+    for which, z in (("net", cbs[:, -1]), ("tmpl", np.array([NET.template(r[k50]) for r in rs]))):
+        # exact generalised ROC: sweep the threshold through every value (sort all trials together)
+        lab = np.zeros_like(z, bool)
+        for n_, i_ in enumerate(idxs):
+            lab[n_, i_] = True
+        o_ = np.argsort(-z.ravel(), kind="stable")
+        hit = lab.ravel()[o_]
+        TP = np.r_[0, np.cumsum(hit) / lab.sum()]; FPs = np.r_[0, np.cumsum(~hit) / len(z)]
+        m = FPs <= 10
+        ROC[(which, no)] = (FPs[m], TP[m])
+AUC = {f"{w}{n}": round(float(np.trapezoid(tp, fp) / 10), 2) for (w, n), (fp, tp) in ROC.items()}
+
+
+def roc():
+    fig, axs = K_.figure(wide=True, h=4.0, ncols=2, sharey=True)
+    cols = {1: K_.ACC, 3: K_.ORANGE, 5: K_.ACC2}
+    for ax, which, title in ((axs[0], "net", "our network (300 ms)"), (axs[1], "tmpl", "template matching (50 ms)")):
+        for no in (1, 3, 5):
+            fp, tp = ROC[(which, no)]
+            ax.plot(fp, tp, color=cols[no], label=f"{no} odor{'s' if no > 1 else ''}")
+        ax.set_title(title); ax.set_xlabel("false positives per sniff"); ax.set_xlim(0, 10)
+    axs[0].set_ylabel("fraction of odors found"); axs[0].set_ylim(0, 1.03); axs[0].legend(loc="lower right")
+    return fig
+
+
+K_.themed("roc", roc, wide=True, alt="generalised ROC curves: with 5 odors the network finds far more odors than template matching at every false-positive count")
+
+# ---- 7. frame animation: watch the loop settle ---------------------------------------------------------
+mm = S["ex_m"].mean(1)
+frames = np.unique(np.concatenate([np.arange(0, 20), np.linspace(20, len(t) - 1, 50).astype(int)]))
+
+
+def settle():
+    fig, (a, b) = K_.figure(wide=True, h=3.8, ncols=2, gridspec_kw=dict(width_ratios=[2.2, 1]))
+    br = a.bar(np.concatenate([[0, 6, 12], np.arange(3, K)]), cb[0][order], width=np.r_[[5] * 3, [1.6] * (K - 3)],
+               color=[K_.BLUE] * 3 + [K_.RED] * (K - 3), lw=0)
+    a.set_yscale("log"); a.set_ylim(1e-3, 6); a.set_xlabel("odor $j$"); a.set_ylabel(r"$\bar c_j$")
+    lab = a.text(0.98, 0.95, "", transform=a.transAxes, ha="right", va="top", fontsize=14, bbox=K_.BOX)
+    b.plot(t * 1e3, mm, color=K_.GREY, lw=2); dot, = b.plot([], [], "o", color=K_.ACC2, ms=10)
+    b.set_xlabel("time (ms)"); b.set_ylabel("mean mitral activity")
+
+    def upd(f):
+        k = frames[f]
+        for bar, h in zip(br, cb[k][order]):
+            bar.set_height(h)
+        lab.set_text(f"{t[k] * 1e3:.0f} ms after onset" if t[k] >= 0 else f"{-t[k] * 1e3:.0f} ms before onset"); dot.set_data([t[k] * 1e3], [mm[k]])
+    return fig, upd, len(frames)
+
+
+K_.themed("settle", settle, kind="gif", fps=12, wide=True,
+          alt="bars of all 640 odors over time; three blue bars rise while red ones sink, and mean mitral activity falls")
+
+
+# ---- 8. still for the widget ----------------------------------------------------------------------
+def widget_still():
+    fig, ax = K_.figure(h=3.6)
+    bars(ax, cb[-1]); ax.set_yscale("log")
+    ax.axhline(TH, color=K_.INK, ls="--", lw=1.6); ax.set_ylim(1e-3, 6); ax.set_xlabel("odor $j$"); ax.set_ylabel(r"$\bar c_j$")
+    return fig
+
+
+K_.themed("demix_play", widget_still, kind="still")
+
+# ---- numbers quoted in the text -------------------------------------------------------------------
+k150 = np.argmin(abs(t - .15))
+import figs_deep  # noqa: E402  (deep-dive figures)
+DEEP = figs_deep.run(K_)
+k50 = np.argmin(abs(t - .05))
+K_.numbers(deep=DEEP, **dict(ratio_50=round(float(cb[k50][idx].min() / cb[k50][others].max()), 2),
+                      ratio_150=round(float(cb[k150][idx].min() / cb[k150][others].max()), 1),
+                      n_trials_cells=10, n_trials_roc=40, sizes=dict(K=K, N=N, NG=480), sum_w=round(float(NET.W.sum(0).mean()), 1), inv_beta=round(float(1 / NET.beta.mean()), 1),
+                      a0beta=round(float(A0_ * NET.beta.mean()), 4), fp=FP,
+                      presented_300=np.round(cb[-1][idx], 2).tolist(), max_other_150=round(float(cb[k150][others].max()), 3),
+                      min_presented_150=round(float(cb[k150][idx].min()), 3), auc=AUC,
+                      mitral_end={k: round(float(S[f'{k}_m'][-1][TOP[k]].mean()), 2) for k in TOP},
+                      mitral_peak={k: round(float(S[f'{k}_m'][:, TOP[k]].mean(1).max()), 2) for k in TOP},
+                      unknown_cortex_max=round(float(S['unknown_cbar'][-1].max()), 3),
+                      unknown_cortex_above_th=int((S['unknown_cbar'][-1] > TH).sum()),
+                      known_cortex_odor1=round(float(S['known_cbar'][-1][0]), 2)))

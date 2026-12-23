@@ -1,0 +1,113 @@
+{
+ "task": {
+  "kind": "anim",
+  "wide": true,
+  "alt": "timeline of a delayed non-match to sample trial: sample odor, delay, test odor, response window, the four outcomes, and the laser during the delay",
+  "caption": null,
+  "captions": [
+   "A sample odor, S1 (n-butanol) or S2 (propyl formate), for 1 s.",
+   "A delay with clean air. Whatever the mouse knows about the sample, it must keep internally.",
+   "A test odor: the same as the sample (match) or the other one (non-match).",
+   "After a 1 s pause, a 0.5 s response window. Licking is rewarded only on non-match trials.",
+   "Four outcomes. Correct rate = (hits + correct rejections) / trials; chance is 50 %.",
+   "The experiment: light silences the anterior piriform cortex (APC) during the delay alone."
+  ],
+  "src": "figs.py"
+ },
+ "forgetting": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "left: correct rate falls from about 87 percent at 5 s towards chance with a 21 s time constant; right: two Gaussian evidence distributions separated by d prime, with a lick criterion",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "opto": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "left: per-mouse correct rates with the laser off and on; control mice barely change, ChR2 mice drop; right: permutation null distribution of the group difference in drops, with the observed value far in the tail",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "glm_ladder": {
+  "kind": "anim",
+  "wide": true,
+  "alt": "bar charts of r squared and AIC for the seven candidate models, revealed one model at a time; model 5 fits best, model 6 has the lowest AIC",
+  "caption": "Seven nested and non-nested models of the mean correct rate, fitted to the same simulated table (120 task conditions × 60 trials).",
+  "captions": [
+   "#1: a constant. The baseline both scores are measured from.",
+   "#2: sample, test and match identity. Match matters a little.",
+   "#3: + the delay, as $e^{-d/\\tau}$. A large gain.",
+   "#4: + genotype, laser and perturbed epoch, each on its own. They do nothing alone.",
+   "#5: + the silencing interaction. Best $r^2$, but 10 parameters.",
+   "#6: only match, delay and the interaction. Almost the same $r^2$ with 4 parameters: lowest AIC.",
+   "#7: the interaction with baseline silencing instead. Clearly worse."
+  ],
+  "src": "figs.py"
+ },
+ "glm_boot": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "left: bootstrap distributions of AIC differences, model 6 lowest; right: predicted loss in correct rate from silencing grows linearly with delay and recovers the simulated truth, alongside the smaller cost of the delay",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "heat": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "z-scored activity of 156 simulated neurons after sample S1 and S2, sorted by their delay preference, and the fraction of odor-selective neurons over time, high at the start of the delay and lower at its end",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "decode": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "left: SVM decoding accuracy of the sample odor rises at the sample and stays above the shuffled band through the delay; right: cross-temporal decoding matrix with a broad block of high accuracy off the diagonal during the delay",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "ctd_toy": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "three cross-temporal decoding matrices: a stable code fills a square block, a sequential code only the diagonal, the simulated APC lies between",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "glm_play": {
+  "kind": "still",
+  "wide": false,
+  "alt": "",
+  "caption": null,
+  "captions": [],
+  "src": "figs.py"
+ },
+ "dd_sdt": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "left: ROC curves for d prime 0.5 to 3, with one example point; right: the same curves after the z transform are parallel straight lines offset by d prime",
+  "caption": null,
+  "captions": [],
+  "src": "figs_deep.py"
+ },
+ "dd_aic": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "left: a 2-, 4- and 12-coefficient polynomial fitted to 30 noisy points, the last one wiggling through the noise; right: the fit term falls with k, the penalty rises linearly, and AIC has a minimum at a moderate k",
+  "caption": null,
+  "captions": [],
+  "src": "figs_deep.py"
+ },
+ "dd_auroc": {
+  "kind": "fig",
+  "wide": true,
+  "alt": "left: spike-count histograms after the two sample odors overlap partly; right: the ROC curve traced by sliding a threshold, with the area under it shaded",
+  "caption": null,
+  "captions": [],
+  "src": "figs_deep.py"
+ }
+}

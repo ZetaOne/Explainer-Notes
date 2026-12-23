@@ -1,0 +1,261 @@
+"""Figures for the bifurcation-olfactory note (Choi et al. 2024). All panels come from bifmodel.py / sims.py,
+our re-implementation of the paper's Appendix A. Run by `sciviz notes build bifurcation-olfactory`."""
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+import bifmodel as B  # noqa: E402
+import sims  # noqa: E402
+from sciviz import notefig as K  # noqa: E402
+
+K.use(__file__)
+S = sims.run()
+IB, IBF = float(S["Ib"]), float(S["Ib_fold"])
+DT = 0.05
+
+
+# ---- 1. firing-rate curves of the two bifurcation types ----------------------------------------------
+def fI():
+    fig, (a, b) = K.figure(wide=True, h=4.0, ncols=2)
+    d, r = S["fI_d"], S["fI_r"]
+    a.plot(d, r, "o", color=K.BLUE, ms=6, label="simulation")
+    x = np.linspace(0, 0.25, 200); A = 129.3
+    a.plot(x, A * np.sqrt(x), color=K.ORANGE, lw=2.2, ls="--", label=r"$129\sqrt{I-I_b}$")
+    a.axvline(0, color=K.GREY, lw=1.4, ls=":")
+    a.set_xlabel(r"$I-I_b$ (pA)"); a.set_ylabel("firing rate (Hz)"); a.set_title("Na+K model: SNIC"); a.legend(loc="upper left")
+    a.set_xlim(-0.15, 0.62); a.set_ylim(0, 85)
+    b.plot(S["hopf_I"], S["hopf_r"], "o-", color=K.ACC2, ms=6, lw=2)
+    b.axvline(S["Ih"], color=K.GREY, lw=1.4, ls=":"); b.text(S["Ih"] + 0.6, 2, f"Hopf point\n{S['Ih']:.1f} pA", fontsize=12.5)
+    b.set_xlabel(r"$I$ (pA)"); b.set_ylabel("firing rate (Hz)"); b.set_title("Ca model: subcritical Hopf")
+    return fig
+
+
+K.themed("fI", fI, wide=True, alt="left: firing rate rising from zero like a square root at the SNIC; right: firing rate jumping to about 10 Hz at the Hopf bifurcation")
+
+
+# ---- 2. a brief dip below threshold only delays the next spike (Fig. 1d) -----------------------------------
+T = 300.0; t = np.arange(int(T / DT)) * DT
+I_const = np.full(t.size, IBF + 0.15)
+I_dip = I_const.copy(); I_dip[(t > 120) & (t < 150)] = IBF - 0.3
+_, V1 = B.nak_run(I_const, DT, keepV=True)
+_, V2 = B.nak_run(I_dip, DT, keepV=True)
+
+
+def dip():
+    fig, (a, b) = K.figure(wide=True, h=4.4, nrows=2, sharex=True, gridspec_kw=dict(height_ratios=[1, 2]))
+    K.step(a.plot(t, I_const - IBF, color=K.INK, lw=2.2)[0], 1)
+    K.step(a.plot(t, I_dip - IBF, color=K.RED, lw=2.2)[0], 2)
+    a.axhline(0, color=K.GREY, ls=":", lw=1.4); a.set_ylabel(r"$I-I_b$ (pA)")
+    K.step(b.plot(t, V1, color=K.INK, lw=1.6, ls=":")[0], 1)
+    K.step(b.plot(t, V2, color=K.RED, lw=2.2)[0], 3)
+    sp1 = t[1:][(V1[:-1] < 0) & (V1[1:] >= 0)]; sp2 = t[1:][(V2[:-1] < 0) & (V2[1:] >= 0)]
+    nxt1 = sp1[sp1 > 120][0]; nxt2 = sp2[sp2 > 120][0]
+    K.step([b.annotate("", xy=(nxt2, 15), xytext=(nxt1, 15), arrowprops=dict(arrowstyle="<->", color=K.ACC, lw=2.2)),
+            b.text((nxt1 + nxt2) / 2, 22, f"delay {nxt2 - nxt1:.0f} ms", color=K.ACC, ha="center", fontsize=13.5, bbox=K.BOX)], 4)
+    b.set_xlabel("time (ms)"); b.set_ylabel("$V$ (mV)"); b.set_ylim(-80, 40)
+    return fig
+
+
+K.themed("dip", dip, kind="anim", labels=False, wide=True, alt="a constant current just above threshold gives regular spikes; a 30 ms dip below threshold only delays the next spike",
+         captions=["A constant current 0.15 pA above the bifurcation: regular spikes (dotted).",
+                   "The same current with a 30 ms dip to 0.3 pA below threshold (red).",
+                   "The neuron has technically stopped, but the voltage only shows a late spike.",
+                   "Averaged over time this reads as a lower rate, not as an on/off switch."])
+DIP_DELAY = None
+
+
+# ---- 3. input -> spikes -> rate (Fig. 2a) --------------------------------------------------------------
+Tp = 4000.0; Ip = B.ou(Tp, DT, IB, 0.1, 200.0, 21); spk_p, Vp = B.nak_run(Ip, DT, keepV=True); rp = B.rate(spk_p, DT, 50.0)
+tp = np.arange(Ip.size) * DT / 1000
+
+
+def pipeline():
+    fig, axs = K.figure(wide=True, h=5.0, nrows=3, sharex=True)
+    K.step([axs[0].plot(tp, Ip, color=K.BLUE, lw=1.4)[0], axs[0].axhline(IB, color=K.ORANGE, ls="--", lw=2)], 1)
+    axs[0].text(0.05, IB + 0.2, r"$I_b$", color=K.ORANGE, fontsize=15); axs[0].set_ylabel("$I$ (pA)")
+    K.step(axs[1].plot(tp[::4], Vp[::4], color=K.INK, lw=0.8)[0], 2); axs[1].set_ylabel("$V$ (mV)")
+    K.step(axs[2].plot(tp, rp, color=K.ACC, lw=2)[0], 3); axs[2].set_ylabel("rate (Hz)"); axs[2].set_xlabel("time (s)")
+    return fig
+
+
+K.themed("pipeline", pipeline, kind="anim", labels=False, wide=True, alt="an O-U current fluctuating around the bifurcation current, the spikes it causes, and the smoothed firing rate",
+         captions=["An O–U current with mean at the bifurcation: μ = I_b, σ = 0.1 pA, τ_s = 200 ms.",
+                   "The Na+K model fires only while the current is above $I_b$ (and a little after).",
+                   "Smoothing the spikes with a Gaussian of width τ_r = 50 ms gives a graded firing rate."])
+
+
+# ---- 4. dose-response curves collapse below threshold (Fig. 2b-e) ----------------------------------------
+z = np.linspace(-3, 3, 41); zc = (z[:-1] + z[1:]) / 2
+
+
+def collapse():
+    fig, axs = K.figure(wide=True, h=6.4, nrows=2, ncols=2)
+    cmap = [K.LIGHT, K.GREY, K.ORANGE, K.RED, K.ACC2, K.PURPLE]
+    for k, (s, row) in enumerate(zip(S["dose_sig"], S["dose_nak"])):
+        cl = cmap[k % len(cmap)]
+        axs[0, 0].plot(zc * s, row, color=cl, lw=2, label=f"{s:.2g}")
+        axs[1, 0].plot(zc, row, color=cl, lw=2)
+    axs[0, 0].set_xlim(-1.6, 1.6); axs[0, 0].set_xlabel(r"$I-I_b$ (pA)"); axs[0, 0].set_title("Na+K, raw")
+    axs[0, 0].legend(title=r"$\sigma$ (pA)", fontsize=10.5, title_fontsize=11, loc="upper left")
+    axs[1, 0].set_xlabel(r"$(I-I_b)/\sigma$"); axs[1, 0].set_title("Na+K, rescaled by $\\sigma$"); axs[1, 0].set_xlim(-3, 1)
+    for k, (s, row) in enumerate(zip(S["dose_hsig"], S["dose_hopf"])):
+        cl = cmap[k % len(cmap)]
+        axs[0, 1].plot(zc * s, row, color=cl, lw=2, label=f"{s:.2g}")
+        axs[1, 1].plot(zc, row, color=cl, lw=2)
+    axs[0, 1].set_xlabel(r"$I-I_b$ (pA)"); axs[0, 1].set_title("Hopf model, raw"); axs[0, 1].legend(title=r"$\sigma$ (pA)", fontsize=10.5, title_fontsize=11, loc="upper left")
+    axs[1, 1].set_xlabel(r"$(I-I_b)/\sigma$"); axs[1, 1].set_title("Hopf model, rescaled"); axs[1, 1].set_xlim(-3, 1)
+    for ax in axs.flat:
+        ax.axvline(0, color=K.GREY, ls=":", lw=1.4); ax.set_ylabel("rate (Hz)")
+    fig.tight_layout(h_pad=1.2)
+    return fig
+
+
+K.themed("collapse", collapse, wide=True, alt="dose-response curves for many input variances: spread out against the raw current, gathered together below threshold when the current is divided by sigma")
+zsel = [10, 16]   # z = -1.42, -0.53
+COLL = {f"z{zc[k]:.2f}": np.round(S["dose_nak"][:, k], 1).tolist() for k in zsel}
+
+
+# ---- 5. information (Fig. 3a, 3c) -------------------------------------------------------------------------------
+def info():
+    fig, (a, b) = K.figure(wide=True, h=4.0, ncols=2)
+    a.semilogx(S["mi_sig"], S["mi_all"], "o-", color=K.INK, ms=6, label="MI")
+    a.semilogx(S["mi_sig"], S["mi_minus"], "o-", color=K.GREEN, ms=6, label=r"MI$^-$ ($I<I_b$)")
+    a.axhline(1, color=K.GREY, ls=":", lw=1.4); a.text(0.98, 0.395, "1 bit: a binary switch", transform=a.transAxes, ha="right", fontsize=12, color=K.GREY, bbox=K.BOX)
+    a.set_xlabel(r"$\sigma$ (pA)"); a.set_ylabel("bits"); a.set_title(r"$\tau_s=500$ ms, $\tau_r=55$ ms"); a.legend(loc="lower left"); a.set_ylim(0, 2.3)
+    b.semilogx(S["mi_tr"], S["mi_minus_tr"], "o-", color=K.GREEN, ms=6)
+    b.axvline(50, color=K.BLUE, ls="--", lw=1.8); b.text(55, 0.08, r"$\tau_s/10$", color=K.BLUE, fontsize=14)
+    b.set_xlabel(r"rate filter $\tau_r$ (ms)"); b.set_ylabel(r"MI$^-$ (bits)"); b.set_title(r"$\sigma=0.1$ pA")
+    return fig
+
+
+K.themed("info", info, wide=True, alt="left: MI stays above one bit and MI-minus stays between 0.5 and 1.2 bits over two decades of sigma; right: MI-minus peaks for a rate filter near a tenth of the input timescale")
+
+
+def grid():
+    fig, ax = K.figure(h=4.2)
+    im = ax.pcolormesh(np.log10(S["grid_sig"]), S["grid_mu"] - IB, S["grid_mi_minus"], cmap="magma", shading="nearest")
+    cb = fig.colorbar(im, ax=ax); cb.set_label(r"MI$^-$ (bits)")
+    ax.axhline(0, color=K.ACC, lw=2, ls="--")
+    ax.set_xlabel(r"$\log_{10}\sigma$ (pA)"); ax.set_ylabel(r"$\mu-I_b$ (pA)")
+    return fig
+
+
+K.themed("grid", grid, alt="heat map of MI-minus over the mean and standard deviation of the input; information below threshold needs the mean near or just above the bifurcation")
+
+
+# ---- 6. timing cues on an input trace (Fig. 4a) ---------------------------------------------------------------
+Tc = 3000.0; _raw = B.ou(Tc, 1.0, 0.0, 0.15, 200.0, 33)
+from scipy.ndimage import gaussian_filter1d  # noqa: E402
+Ic = IB + gaussian_filter1d(_raw, 40) * 0.15 / gaussian_filter1d(_raw, 40).std(); tc = np.arange(Ic.size) / 1000   # smoothed for a clean picture
+above = Ic > IB; on = np.where(np.diff(above.astype(int)) == 1)[0]; off = np.where(np.diff(above.astype(int)) == -1)[0]
+
+
+def cues():
+    fig, ax = K.figure(wide=True, h=3.8)
+    K.step([ax.plot(tc, Ic - IB, color=K.BLUE, lw=1.6)[0], ax.axhline(0, color=K.ORANGE, ls="--", lw=2)], 1)
+    K.step([ax.plot(tc[on], np.zeros(on.size), "^", color=K.GREEN, ms=9)[0], ax.plot(tc[off], np.zeros(off.size), "v", color=K.RED, ms=9)[0]], 2)
+    o1, o2 = tc[on[0]], tc[on[1]]
+    K.step([ax.annotate("", xy=(o2, 0.42), xytext=(o1, 0.42), arrowprops=dict(arrowstyle="<->", color=K.GREEN, lw=2)),
+            ax.text((o1 + o2) / 2, 0.47, r"$\Delta t_{\rm ON}$", color=K.GREEN, ha="center", fontsize=14)], 3)
+    f1 = [x for x in tc[off] if x > o1][0]
+    K.step([ax.annotate("", xy=(f1, -0.42), xytext=(o1, -0.42), arrowprops=dict(arrowstyle="<->", color=K.ACC2, lw=2)),
+            ax.text((o1 + f1) / 2, -0.55, r"$t^{\rm enc}_{\rm dur}$", color=K.ACC2, ha="center", fontsize=14)], 4)
+    ax.set_ylim(-0.7, 0.7); ax.set_xlabel("time (s)"); ax.set_ylabel(r"$I-I_b$ (pA)")
+    return fig
+
+
+K.themed("cues", cues, kind="anim", labels=False, wide=True, alt="an input trace with threshold crossings marked: encounters, blanks, the time between encounters and an encounter's duration",
+         captions=["An odor-like input fluctuating around the threshold.",
+                   "Upward crossings are odor *encounters*, downward crossings start *blanks*.",
+                   "The time between two encounters, Δt_ON.",
+                   "How long an encounter lasts, t_dur (blank durations likewise)."])
+
+
+# ---- 7. calcium adaptation: an odor step (Fig. 5b) --------------------------------------------------------------
+def adapt():
+    fig, (a, b) = K.figure(wide=True, h=4.6, nrows=2, sharex=True, gridspec_kw=dict(height_ratios=[1, 1.6]))
+    ts = S["step_t"] / 1000
+    a.plot(ts, S["step_S"], color=K.PURPLE, lw=1.4); a.set_ylabel("odor $S$")
+    b.semilogy(ts, np.maximum(S["step_r_cal"], 0.5), color=K.ACC, lw=1.6, label=rf"$g_I={S['gI_cal']:.0f}$ (calibrated)")
+    b.semilogy(ts, np.maximum(S["step_r_printed"], 0.5), color=K.ORANGE, lw=1.6, label=r"$g_I=500$ (as printed)")
+    b.axhline(30, color=K.GREY, ls=":", lw=1.4); b.text(0.3, 34, "30 Hz", color=K.GREY, fontsize=12.5)
+    b.set_ylim(5, 900); b.set_ylabel("rate (Hz)"); b.set_xlabel("time (s)"); b.legend(loc="upper left", fontsize=11.5)
+    return fig
+
+
+K.themed("adapt", adapt, wide=True, alt="odor steps from 4.5 to 45; with the calibrated gain the firing rate jumps to about 200 Hz and adapts back to 30 Hz; with the printed gain it sits near 240 Hz")
+
+
+# ---- 8. frame animation: the slow passage through the ghost of the saddle-node -----------------------------------
+Ig = IBF + 0.05; Tg = 120.0; tg = np.arange(int(Tg / DT)) * DT
+# integrate V and n for the trajectory (keep n too)
+def traj(I, T, V0=-62.0, n0=0.0):
+    p = B.NAK; N = int(T / DT); V = np.empty(N); n = np.empty(N); v, w = V0, n0
+    for k in range(N):
+        mi = 1 / (1 + np.exp((p["Vm"] - v) / p["km"])); ni = 1 / (1 + np.exp((p["Vn"] - v) / p["kn"]))
+        dv = (I + p["gL"] * (p["EL"] - v) + p["gNa"] * mi * (p["ENa"] - v) + w * p["gK"] * (p["EK"] - v)) / p["C"]
+        v += DT * dv; w += DT * (ni - w) / p["tn"]; V[k] = v; n[k] = w
+    return V, n
+
+
+Vg, ng = traj(Ig, 400.0)
+sp = np.where((Vg[:-1] < 0) & (Vg[1:] >= 0))[0]
+seg = slice(sp[0], sp[1] + 200)
+Vs, ns = Vg[seg], ng[seg]
+fr_idx = np.linspace(0, len(Vs) - 1, 60).astype(int)
+VV = np.linspace(-80, 30, 400)
+
+
+def ghost():
+    fig, (a, b) = K.figure(wide=True, h=4.0, ncols=2, gridspec_kw=dict(width_ratios=[1.2, 1]))
+    a.plot(VV, B.nak_vnull(VV, Ig), color=K.BLUE, lw=2, label="$V$-nullcline")
+    a.plot(VV, B.ninf(VV), color=K.ORANGE, lw=2, label="$n$-nullcline")
+    a.plot(Vs, ns, color=K.LIGHT, lw=1.2)
+    dot, = a.plot([], [], "o", color=K.ACC2, ms=10)
+    a.set_xlim(-80, 30); a.set_ylim(-0.05, 0.8); a.set_xlabel("$V$ (mV)"); a.set_ylabel("$n$"); a.legend(loc="upper left", fontsize=11)
+    tt = (np.arange(len(Vs))) * DT
+    b.plot(tt, Vs, color=K.INK, lw=1.6); dot2, = b.plot([], [], "o", color=K.ACC2, ms=9)
+    b.set_xlabel("time (ms)"); b.set_ylabel("$V$ (mV)")
+    lab = b.text(0.97, 0.95, "", transform=b.transAxes, ha="right", va="top", fontsize=13, bbox=K.BOX)
+
+    def upd(i):
+        k = fr_idx[i]
+        dot.set_data([Vs[k]], [ns[k]]); dot2.set_data([tt[k]], [Vs[k]]); lab.set_text(f"{tt[k]:.0f} ms")
+    return fig, upd, len(fr_idx)
+
+
+K.themed("ghost", ghost, kind="gif", fps=10, wide=True, alt="phase plane just above the saddle-node: the state crawls through the narrow gap between the nullclines, then races round the spike")
+
+
+# ---- 9. still for the widget ---------------------------------------------------------------------------------
+def widget_still():
+    fig, ax = K.figure(h=4.0)
+    for I, cl in ((IBF - 1, K.GREY), (IBF + 0.5, K.BLUE)):
+        ax.plot(VV, B.nak_vnull(VV, I), color=cl, lw=2)
+    ax.plot(VV, B.ninf(VV), color=K.ORANGE, lw=2); ax.set_xlim(-80, 30); ax.set_ylim(-0.05, 0.8)
+    ax.set_xlabel("$V$ (mV)"); ax.set_ylabel("$n$")
+    return fig
+
+
+K.themed("phase_play", widget_still, kind="still")
+
+import figs_deep  # noqa: E402
+DEEP = figs_deep.run(K, S)
+
+sp1 = np.where((V1[:-1] < 0) & (V1[1:] >= 0))[0] * DT; sp2 = np.where((V2[:-1] < 0) & (V2[1:] >= 0))[0] * DT
+delay = float(sp2[sp2 > 120][0] - sp1[sp1 > 120][0])
+K.numbers(widget_presets=[4.5, 4.55], offset=round(IB - IBF, 3), sigma_span=round(float(S['dose_sig'][-1] / S['dose_sig'][0])), gI_ratio=round(500 / float(S['gI_cal']), 1),
+          Ib=IB, Ib_fold=round(IBF, 3), Vb=round(float(S["Vb"]), 2), Ih=round(float(S["Ih"]), 1), hopf_freq=round(float(S["hopf_freq"]), 1),
+          hopf_jump=round(float(S["hopf_r"][S["hopf_r"] > 0][0]), 1), hopf_onset=float(S["hopf_I"][S["hopf_r"] > 0][0]),
+          A_fit=129.3, dip=dict(above=0.15, below=0.3, length=30, delay=round(delay)), pipeline=dict(sigma=0.1, tau_s=200, tau_r=50),
+          mi_sig=np.round(S["mi_sig"], 3).tolist(), mi_all=np.round(S["mi_all"], 2).tolist(), mi_minus=np.round(S["mi_minus"], 2).tolist(),
+          mi_minus_tr=np.round(S["mi_minus_tr"], 2).tolist(), mi_tr=np.round(S["mi_tr"], 1).tolist(),
+          mi_minus_peak=round(float(S["mi_minus_tr"].max()), 2), tau_r_peak=round(float(S["mi_tr"][np.argmax(S["mi_minus_tr"])]), 1),
+          collapse=COLL, dose_sig=np.round(S["dose_sig"], 3).tolist(), dose_hsig=np.round(S["dose_hsig"], 1).tolist(),
+          gI_cal=round(float(S["gI_cal"]), 1), step=dict(cal_before=round(float(S["step_rate_cal_before"])), cal_after=round(float(S["step_rate_cal_after"])),
+                                                       cal_peak=round(float(S["step_rate_cal_peak"])), printed_before=round(float(S["step_rate_printed_before"])),
+                                                       printed_after=round(float(S["step_rate_printed_after"])), S_low=4.5, S_high=45, t_step=15),
+          lag_orn=np.round(S["lag_orn"], 1).tolist(), lag_nak=np.round(S["lag_nak"], 1).tolist(), lag_mu=S["lag_mu"].tolist(),
+          deep=DEEP)

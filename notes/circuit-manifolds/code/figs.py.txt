@@ -1,0 +1,449 @@
+"""Figures for the circuit-manifolds note (Pezon, Schmutz & Gerstner 2026). Our own re-implementation.
+Long spiking runs are cached by runs.py / trained.py in _cache/; this file only analyses and draws.
+Run through the builder:  ../../.venv/bin/python -m notesbuild build circuit-manifolds  (from tools/)."""
+import itertools
+
+import numpy as np
+
+import basics as B
+import cm
+from sciviz import notefig as K
+
+K.use(__file__)
+C = cm
+CACHE = __import__("pathlib").Path(__file__).with_name("_cache")
+NUM = {}
+KUNIT = cm.TAU * cm.R / np.sqrt(2 * np.pi)          # latent unit of Fig. 3B
+
+
+def load(name):
+    return np.load(CACHE / f"{name}.npz", allow_pickle=True)
+
+
+def embed(s, k=3, cols=None):
+    """neuron embeddings: loadings on the leading PCs, scaled so their spread is O(1)"""
+    _, ld, var = cm.pca(s.astype(float), max(k, max(cols or [0]) + 1))
+    L = ld * np.sqrt(len(ld))
+    return (L[:, cols] if cols else L[:, :k]), var
+
+
+def local_dim(P, k=300, thr=0.8, every=5):
+    """intrinsic dimension at the scale of k neighbours: components needed for thr of the local variance"""
+    from scipy.spatial import cKDTree
+    _, idx = cKDTree(P).query(P, k=min(k, len(P) - 1))
+    out = []
+    for nb in idx[::every]:
+        Q = P[nb] - P[nb].mean(0)
+        ev = np.linalg.eigvalsh(Q.T @ Q)[::-1]
+        out.append(np.searchsorted(np.cumsum(ev / ev.sum()), thr) + 1)
+    return float(np.mean(out))
+
+
+def halves(s, cols):
+    """embeddings of each neuron from the first and second half of the recording, on the same PC time courses"""
+    X = s - s.mean(0)
+    U, S, _ = np.linalg.svd(X, full_matrices=False)
+    sc = U[:, cols] * S[cols]
+    T = len(X)
+    return [np.linalg.lstsq(sc[h], X[h], rcond=None)[0].T * np.sqrt(X.shape[1]) for h in (slice(0, T // 2), slice(T // 2, T))]
+
+
+def signal_dim(Pa, Pb, factor=4.0, every=3):
+    """intrinsic dimension above the noise: whiten the embeddings by the noise covariance (estimated from the
+    difference of the two halves), then count, in neighbourhoods of n/25 neurons, the local principal directions
+    whose variance is more than `factor` x the noise"""
+    from scipy.spatial import cKDTree
+    P = (Pa + Pb) / 2
+    w, V = np.linalg.eigh(np.cov(((Pa - Pb) / 2).T))
+    P = P @ (V @ np.diag(w ** -0.5) @ V.T)
+    _, idx = cKDTree(P).query(P, k=max(12, len(P) // 25))
+    return float(np.mean([(np.linalg.eigvalsh(np.cov(P[nb].T)) > factor).sum() for nb in idx[::every]]))
+
+
+# ==============================================================================================
+# 0. primer: random networks and the transition to chaos
+# ==============================================================================================
+GS = np.array([0.5, 0.8, 0.9, 1.0, 1.1, 1.2, 1.5, 2.0, 2.5])
+SWEEP = B.chaos_sweep(GS, N=300, seeds=2)
+NUM.update(chaos_var_g05=float(SWEEP[0, 2]), chaos_var_g15=float(SWEEP[6, 2]), chaos_var_g25=float(SWEEP[-1, 2]))
+
+
+def chaos():
+    fig, (a, b, c) = K.figure(wide=True, h=3.6, ncols=3)
+    N = 300
+    for ax, g, ttl in ((a, 0.8, r"$g=0.8$: activity dies out"), (b, 1.8, r"$g=1.8$: chaos")):
+        X = B.simulate_rate(B.random_W(N, g, seed=3), np.random.default_rng(3).standard_normal(N), 1500)
+        t = np.arange(len(X)) * 0.5
+        for i, col in zip(range(4), K.CYCLE):
+            ax.plot(t, X[:, i], color=col, lw=1.6)
+        ax.set(xlabel="time (ms)", ylabel=r"$x_i$", title=ttl, ylim=(-3.5, 3.5))
+    c.plot(SWEEP[:, 0], SWEEP[:, 2], "o-", color=K.ACC)
+    c.axvline(1, color=K.GREY, ls="--", lw=1.2)
+    c.set(xlabel=r"coupling strength $g$", ylabel="variance of $x_i$", title="transition at $g=1$")
+    return fig
+
+
+K.themed("chaos", chaos, wide=True, labels="inline", alt="Activity of four neurons in a random network at g=0.8 and g=1.8, and the variance of activity against g")
+
+
+# ==============================================================================================
+# 1. two views of one activity matrix (ring network, limit cycle)
+# ==============================================================================================
+RING = load("cycle_ring")
+PLANE = load("cycle_planar")
+
+
+def two_views():
+    s = RING["s"].astype(float)[:500]                  # first run, 1000 ms at 2 ms bins
+    z = RING["z"][:, 0]
+    order = np.argsort(z)
+    sc, ld, var = cm.pca(s, 2)
+    fig, (a, b, c) = K.figure(wide=True, h=3.9, ncols=3, gridspec_kw=dict(width_ratios=[1.25, 1, 1]))
+    a.imshow(s[:, order].T, aspect="auto", cmap="magma", extent=(0, len(s) * 2, len(z), 0))
+    a.set(xlabel="time (ms)", ylabel="neuron (sorted by $z$)", title="activity matrix")
+    b.plot(sc[:, 0], sc[:, 1], color=K.ACC, lw=1.4)
+    b.set(xlabel="PC 1", ylabel="PC 2", title="columns: states", xticks=[], yticks=[])
+    cc = c.scatter(ld[:, 0], ld[:, 1], c=z, cmap="twilight", s=5, lw=0)
+    c.set(xlabel="loading on PC 1", ylabel="loading on PC 2", title="rows: neurons", xticks=[], yticks=[])
+    c.set_aspect("equal", "datalim")
+    return fig
+
+
+K.themed("two_views", two_views, wide=True, labels="inline",
+         alt="Spiking activity of 2000 ring-network neurons, its trajectory in PC space, and each neuron's loadings on the two PCs")
+
+
+# ==============================================================================================
+# 2. a clustered circuit (two competing populations)
+# ==============================================================================================
+TRIALS, LAB = B.clustered_trials(n_trials=24, seed=1)
+
+
+def clustered():
+    fig, (a, b) = K.figure(wide=True, h=3.8, ncols=2)
+    for c_, R in TRIALS[:10]:
+        t = np.arange(len(R)) * 0.5
+        a.plot(t, R[:, LAB == 0].mean(1), color=K.ACC, lw=1.2, alpha=0.8)
+        a.plot(t, R[:, LAB == 1].mean(1), color=K.ORANGE, lw=1.2, alpha=0.8)
+    a.axvspan(0, 300, color=K.LIGHT, alpha=0.35, lw=0)
+    a.text(150, 1.05, "evidence", ha="center", color=K.GREY, fontsize=12)
+    a.set(xlabel="time (ms)", ylabel="mean rate", title="two clusters compete", ylim=(-0.05, 1.15))
+    S = np.concatenate([R[::20] for _, R in TRIALS])
+    _, ld, _ = cm.pca(S, 2)
+    rng = np.random.default_rng(0)
+    jit = ld + 0.002 * rng.standard_normal(ld.shape)
+    b.scatter(jit[LAB == 0, 0], jit[LAB == 0, 1], color=K.ACC, s=14, label="cluster A")
+    b.scatter(jit[LAB == 1, 0], jit[LAB == 1, 1], color=K.ORANGE, s=14, label="cluster B")
+    b.set(xlabel="loading on PC 1", ylabel="loading on PC 2", title="each cluster is one point", xticks=[], yticks=[])
+    b.legend(loc="center")
+    return fig
+
+
+K.themed("clustered", clustered, wide=True, labels="inline",
+         alt="Mean rates of two competing clusters over trials, and neuron loadings collapsing onto two points")
+
+
+# ==============================================================================================
+# 3. a random low-rank network
+# ==============================================================================================
+def lowrank():
+    N = 1000
+    W, m, n = B.lowrank_rank1(N, overlap=2.0, seed=2)
+    rng = np.random.default_rng(4)
+    Xs = [B.simulate_rate(W, rng.standard_normal(N) * 1.5, 400) for _ in range(6)]
+    fig, (a, b, c) = K.figure(wide=True, h=3.8, ncols=3)
+    for X, col in zip(Xs, K.CYCLE):
+        kap = X @ m / (m @ m)
+        resid = np.linalg.norm(X - np.outer(kap, m), axis=1) / np.sqrt(N)
+        t = np.arange(len(X)) * 0.5
+        a.plot(t, kap, color=col, lw=1.5)
+        b.plot(t, resid, color=col, lw=1.5)
+    a.set(xlabel="time (ms)", ylabel=r"$\kappa = \mathbf{m}\cdot\mathbf{x}/|\mathbf{m}|^2$", title="two attractors")
+    b.set(xlabel="time (ms)", ylabel="distance from the line of $\\mathbf{m}$", title="onto one line")
+    X = Xs[0]
+    k = X[-1] @ m / (m @ m)
+    c.scatter(m, np.tanh(X[-1]), s=4, color=K.ACC, lw=0)
+    c.set(xlabel="connectivity entry $m_i$", ylabel=r"rate $\phi(x_i)$", title="diverse neurons")
+    return fig
+
+
+K.themed("lowrank", lowrank, wide=True, labels="inline",
+         alt="A random rank-one network: the latent variable settles at one of two values, the activity collapses onto the m direction, and each neuron's rate is a smooth function of its m entry")
+
+
+# ==============================================================================================
+# 4. the latent equations predict the spiking network (line model, Fig. 3A-B)
+# ==============================================================================================
+LINE = load("line")
+LBIG = cm.gauss_line(20000, grid=True)
+FP = cm.latent_fixed_points(LBIG, [np.array(p) * KUNIT for p in itertools.product(np.linspace(-1.5, 1.5, 7), repeat=2)])
+NUM.update(line_n_stable=sum(s == "stable" for _, s in FP), line_n_saddle=sum(s == "saddle" for _, s in FP))
+_err = []
+_rng = np.random.default_rng(7)
+for k in range(LINE["kappa"].shape[0]):
+    th = cm.latent_traj(LBIG, LINE["kappa"][k, 0], 300, dt=0.05)[::20]
+    _err.append(np.linalg.norm(LINE["kappa"][k, :, :2] - th[:LINE["kappa"].shape[1]], axis=1).mean() / KUNIT)
+NUM.update(line_err=float(np.mean(_err)))
+
+
+def line_model():
+    fig, (a, b, c) = K.figure(wide=True, h=4.0, ncols=3, gridspec_kw=dict(width_ratios=[0.8, 1.15, 1]))
+    z = LINE["z"][:, 0]
+    a.hist(z, bins=40, color=K.LIGHT, orientation="horizontal")
+    a.set(ylabel="location $z_i$", xlabel="neurons", title="circuit: a line")
+    g = np.linspace(-1.6, 1.6, 21) * KUNIT
+    X, Y = np.meshgrid(g, g)
+    U, V = cm.latent_flow(cm.gauss_line(3000, grid=True), X, Y)
+    sp = np.hypot(U, V)
+    b.streamplot(X / KUNIT, Y / KUNIT, U, V, color=K.GREY, density=0.8, linewidth=0.8, arrowsize=0.8)
+    for k in range(8):
+        kk = LINE["kappa"][k]
+        b.plot(kk[:, 0] / KUNIT, kk[:, 1] / KUNIT, color=K.ACC, lw=1.3, alpha=0.9)
+        b.plot(*(kk[0, :2] / KUNIT), "*", color=K.INK, ms=9)
+    for p, s in FP:
+        b.plot(*(p / KUNIT), "o" if s == "stable" else "s", ms=9, mfc=K.ORANGE if s == "stable" else K.BG, mec=K.ORANGE, mew=2)
+    b.set(xlabel=r"$\kappa_1$", ylabel=r"$\kappa_2$", title="2-D dynamics", xlim=(-1.6, 1.6), ylim=(-1.6, 1.6))
+    b.set_aspect("equal")
+    P, var = embed(LINE["s"], 2)
+    c.scatter(P[:, 0], P[:, 1], c=z, cmap="coolwarm", s=4, lw=0)
+    c.set(xlabel="loading on PC 1", ylabel="loading on PC 2", title="neurons: a curve", xticks=[], yticks=[])
+    return fig
+
+
+K.themed("line_model", line_model, wide=True, labels="inline",
+         alt="Neurons on a line produce two-dimensional latent dynamics with three attractors; spiking trajectories follow the predicted flow; neuron loadings lie on a curve")
+
+
+# ==============================================================================================
+# 5. two circuits, one limit cycle (Fig. 3C-D, S2)
+# ==============================================================================================
+RBIG, PBIG = cm.ring(4000, grid=True), cm.planar(40000, grid=True)
+
+
+def cycle_stats(circ):
+    tr = cm.latent_traj(circ, [1.0, 0.0], 2000, dt=0.05)
+    r = np.linalg.norm(tr, axis=1)
+    th = np.unwrap(np.arctan2(tr[:, 1], tr[:, 0]))
+    return float(r[-1]), float(2 * np.pi / ((th[-1] - th[-4001]) / 200))
+
+
+(R_RING, T_RING), (R_PLANE, T_PLANE) = cycle_stats(RBIG), cycle_stats(PBIG)
+NUM.update(cycle_radius_ring=R_RING, cycle_radius_plane=R_PLANE, cycle_period_ring=T_RING, cycle_period_plane=T_PLANE,
+           cycle_period_theory=float(2 * np.pi * cm.TAU / np.tan(np.pi / 10)))
+
+
+def snn_period(d):
+    out = []
+    for kk in d["kappa"]:
+        th = np.unwrap(np.arctan2(kk[200:, 1], kk[200:, 0]))
+        out.append(2 * np.pi / ((th[-1] - th[0]) / (len(th) - 1)))
+    return float(np.median(out))
+
+
+NUM.update(snn_period_ring=snn_period(RING), snn_period_plane=snn_period(PLANE))
+
+
+def two_circuits():
+    fig, axs = K.figure(wide=True, h=6.6, ncols=3, nrows=2)
+    for row, (d, big, name, col) in enumerate(((RING, RBIG, "ring", K.ACC), (PLANE, PBIG, "plane", K.BLUE))):
+        a, b, c = axs[row]
+        z = d["z"]
+        if name == "ring":
+            ang = z[:, 0]
+            a.scatter(np.cos(ang), np.sin(ang), c=ang, cmap="twilight", s=4, lw=0)
+            a.set(title="circuit: ring (d = 1)")
+        else:
+            ang = np.arctan2(z[:, 1], z[:, 0])
+            a.scatter(z[:, 0], z[:, 1], c=ang, cmap="twilight", s=4, lw=0)
+            a.set(title="circuit: plane (d = 2)")
+        a.set_aspect("equal", "datalim"); a.set(xticks=[], yticks=[])
+        g = np.linspace(-1.6, 1.6, 17) * R_RING
+        X, Y = np.meshgrid(g, g)
+        U, V = cm.latent_flow(cm.ring(1000, grid=True) if name == "ring" else cm.planar(4900, grid=True), X, Y)
+        b.streamplot(X / R_RING, Y / R_RING, U, V, color=K.GREY, density=0.7, linewidth=0.8, arrowsize=0.8)
+        for kk in d["kappa"][:4]:
+            b.plot(kk[:, 0] / R_RING, kk[:, 1] / R_RING, color=col, lw=1.1, alpha=0.85)
+        b.add_patch(__import__("matplotlib").patches.Circle((0, 0), 1, fill=False, ls="--", color=K.INK, lw=1.2))
+        b.set(xlim=(-1.6, 1.6), ylim=(-1.6, 1.6), xlabel=r"$\kappa_1/\varrho^*$", ylabel=r"$\kappa_2/\varrho^*$",
+              title="same cycle")
+        b.set_aspect("equal")
+        P, _ = embed(d["s"], 2)
+        c.scatter(P[:, 0], P[:, 1], c=ang, cmap="twilight", s=4, lw=0)
+        c.set(xticks=[], yticks=[], xlabel="loading on PC 1", ylabel="loading on PC 2",
+              title="neurons: a ring" if name == "ring" else "neurons: a disc")
+        c.set_aspect("equal", "datalim")
+    return fig
+
+
+K.themed("two_circuits", two_circuits, wide=True, labels="inline",
+         alt="A ring circuit and a planar circuit produce the same limit cycle in the latent plane, but their neurons' loadings form a ring and a disc")
+
+
+# ==============================================================================================
+# 6. distant neurons, identical activity (periodic 3-bump ring, Fig. S2F)
+# ==============================================================================================
+R3, R1 = load("cycle_ring3"), load("cycle_ring1")
+
+
+def periodic():
+    fig, (a, b) = K.figure(wide=True, h=3.9, ncols=2)
+    for ax, d, ttl in ((a, R1, "broad kernel: loadings recover $z$"), (b, R3, "3-bump kernel: they do not")):
+        P, _ = embed(d["s"], 2)
+        z = d["z"][:, 0]
+        ax.scatter(P[:, 0], P[:, 1], c=z, cmap="twilight", s=5, lw=0)
+        ax.set(xticks=[], yticks=[], xlabel="loading on PC 1", ylabel="loading on PC 2", title=ttl)
+        ax.set_aspect("equal", "datalim")
+    return fig
+
+
+K.themed("periodic", periodic, wide=True, labels="inline",
+         alt="Neuron loadings coloured by ring location: for a broad kernel colour runs once round the ring, for a three-bump kernel it runs round three times")
+
+
+# ==============================================================================================
+# 7. the decision task: five circuits, one solution (Fig. 4)
+# ==============================================================================================
+MODELS = ["ring", "square", "cross", "clusters", "ring2"]
+MNAME = {"ring": "ring", "square": "square (mixed sel.)", "cross": "cross (pure sel.)", "clusters": "4 clusters",
+         "ring2": "ring + hidden bit"}
+SNAME = {"ring": "ring", "square": "square", "cross": "cross", "clusters": "clusters", "ring2": "ring + bit"}
+TASK = {m: load(f"task_{m}") for m in MODELS}
+CIRC_D = {"ring": 1, "square": 2, "cross": 1, "clusters": 0, "ring2": 1}
+CIRC_C = {"ring": 1, "square": 1, "cross": 1, "clusters": 4, "ring2": 2}
+EMB = {}
+for m in MODELS:
+    cols = [0, 1, 4] if m == "ring2" else [0, 1, 2]
+    P, var = embed(TASK[m]["s"], cols=cols)
+    acc = 0
+    d = TASK[m]
+    Lb = int(d["L"] / 5)
+    for k, (cc, mm, x) in enumerate(d["conds"]):
+        acc += np.sign(d["readout"][k * Lb + int(d["t_on"] / 5) - 1]) == (cc if x == 1 else mm)
+    Pa, Pb = halves(TASK[m]["s"].astype(float), cols)
+    EMB[m] = dict(P=P, var=var, acc=int(acc), dim=signal_dim(Pa, Pb), comp=cm.n_components(P))
+NUM.update({f"task_acc_{m}": EMB[m]["acc"] for m in MODELS})
+NUM.update({f"emb_dim_{m}": EMB[m]["dim"] for m in MODELS})
+NUM.update({f"emb_comp_{m}": EMB[m]["comp"] for m in MODELS})
+
+
+def task_traj():
+    fig, axs = K.figure(wide=True, h=3.4, ncols=5)
+    for ax, m, col in zip(axs, MODELS, K.CYCLE):
+        d = TASK[m]
+        Lb, on = int(d["L"] / 5), int(d["t_on"] / 5)
+        avg = {}
+        for k, cond in enumerate(d["conds"]):
+            avg.setdefault(tuple(cond), []).append(d["kappa"][k * Lb:(k + 1) * Lb, :2])
+        for cond, segs in avg.items():
+            seg = np.mean(segs, 0)
+            ls = "-" if cond[2] == 1 else ":"
+            ax.plot(seg[:on, 0], seg[:on, 1], ls, color=col if cond[2] == 1 else K.GREY, lw=1.5)
+            ax.plot(*seg[on - 1], "o", color=col if cond[2] == 1 else K.GREY, ms=4)
+        ax.set(title=SNAME[m], xticks=[], yticks=[], xlim=(-2, 2), ylim=(-2, 2))
+        ax.set_aspect("equal")
+        ax.set_xlabel(r"$\kappa_1$ (colour)")
+    axs[0].set_ylabel(r"$\kappa_2$ (motion)")
+    return fig
+
+
+K.themed("task_traj", task_traj, wide=True, labels="inline",
+         alt="Trial-averaged latent trajectories of five spiking networks in the context task: all move to the colour axis in colour context and to the motion axis in motion context")
+
+
+def footprint():
+    pw = K.WIDE_WIDTH / 5                                         # each panel square, plus a strip for its name
+    H = pw + 0.45
+    fig = K.plt.figure(figsize=(K.WIDE_WIDTH, H))
+    for i, (m, col) in enumerate(zip(MODELS, K.CYCLE)):
+        ax = fig.add_axes([i / 5, 0.0, 1 / 5, pw / H], projection="3d")
+        P = EMB[m]["P"][:, :3]
+        P = (P - P.mean(0)) / np.abs(P - P.mean(0)).max()      # same scale on all three axes
+        ax.scatter(P[:, 0], P[:, 1], P[:, 2], s=2.2, color=col, depthshade=True, lw=0, alpha=.85)
+        ax.set_box_aspect((1, 1, 1), zoom=1.25)
+        ax.view_init(elev=30, azim=35)
+        ax.set_axis_off()
+        lim = (-1, 1)
+        ax.set(xlim=lim, ylim=lim, zlim=lim)
+        for a_, b_ in ((0, 1), (0, 2), (1, 2)):                # three faint axes through the origin
+            e = np.zeros((2, 3)); e[:, a_] = (-1, 1)
+            ax.plot(*e.T, color=K.LIGHT, lw=.6, alpha=.6)
+        ax.set_facecolor((0, 0, 0, 0))
+        fig.text(i / 5 + 0.1, 1 - 0.2 / H, MNAME[m], ha="center", va="center", fontsize=14)
+    fig.patch.set_alpha(0)
+    return fig
+
+
+K.themed("footprint", footprint, wide=True, labels=False,
+         alt="Each neuron's loadings on three principal components, for the five networks: a ring, a filled square, a cross, four blobs and two rings")
+
+
+# ==============================================================================================
+# 8. a trained low-rank RNN
+# ==============================================================================================
+TR = load("trained")
+NUM.update(trained_acc=float(TR["acc"]), trained_loss=float(TR["loss"][-50:].mean()))
+
+
+def trained():
+    x = TR["x"].reshape(-1, TR["x"].shape[-1])
+    _, ld, var = cm.pca(x, 3)
+    I, mvec = TR["I"], TR["m"]
+    sel = np.abs(I[0]) - np.abs(I[1])                      # colour- vs motion-input weight
+    fig, (a, b) = K.figure(wide=True, h=3.9, ncols=2)
+    sc = a.scatter(I[0], I[1], c=I[2] - I[3], cmap="coolwarm", s=14, lw=0)
+    a.set(xlabel="colour input weight", ylabel="motion input weight", title="connectivity found by training")
+    b.scatter(ld[:, 0], ld[:, 1], c=I[2] - I[3], cmap="coolwarm", s=14, lw=0)
+    b.set(xlabel="loading on PC 1", ylabel="loading on PC 2", title="neurons in selectivity space", xticks=[], yticks=[])
+    return fig
+
+
+K.themed("trained", trained, wide=True, labels="inline",
+         alt="A rank-2 network trained on the context task: each neuron's input weights, coloured by its context weight, and its loadings on the first two principal components")
+
+
+# ==============================================================================================
+# 9. can the footprint be read from a recording? (our extension)
+# ==============================================================================================
+NS = [50, 100, 200, 400, 800, 1600, 3000]
+ROB = {}
+_rng = np.random.default_rng(3)
+_robf = CACHE / "robustness.npz"
+if _robf is not None and _robf.exists():
+    ROB = dict(np.load(_robf))
+for m in ([] if ROB else MODELS):
+    s_ = TASK[m]["s"].astype(float)
+    cols = [0, 1, 4] if m == "ring2" else [0, 1, 2]
+    rows = []
+    for n in NS:
+        dims, comps = [], []
+        for rep in range(4):
+            idx = _rng.choice(s_.shape[1], n, replace=False)
+            Pa, Pb = halves(s_[:, idx], cols)
+            dims.append(signal_dim(Pa, Pb, every=max(1, n // 400)))
+            comps.append(cm.n_components((Pa + Pb) / 2, k=max(5, min(10, n // 20))))
+        rows.append((n, np.mean(dims), np.std(dims), np.mean(comps), np.mean(np.round(dims) == CIRC_D[m])))
+    ROB[m] = np.array(rows)
+if _robf is not None and not _robf.exists():
+    np.savez(_robf, **ROB)
+NUM.update({f"rob_dim_{m}_{int(r[0])}": float(r[1]) for m in ROB for r in ROB[m]})
+NUM.update({f"rob_comp_{m}_{int(r[0])}": float(r[3]) for m in ROB for r in ROB[m]})
+
+
+def robustness():
+    fig, (a, b) = K.figure(wide=True, h=3.9, ncols=2)
+    for m, col in zip(MODELS, K.CYCLE):
+        r = ROB[m]
+        a.errorbar(r[:, 0], r[:, 1], r[:, 2], color=col, marker="o", lw=1.8, capsize=3, label=f"{MNAME[m]} (d = {CIRC_D[m]})")
+        b.plot(r[:, 0], r[:, 3], "o-", color=col, lw=1.8)
+    a.set(xscale="log", xlabel="neurons recorded", ylabel="estimated dimension", title="dimension above the noise",
+          yticks=[0, 1, 2, 3])
+    b.set(xscale="log", xlabel="neurons recorded", ylabel="connected pieces", title="pieces of the cloud", yticks=[1, 2, 3, 4])
+    hs, ls = a.get_legend_handles_labels()
+    b.legend(hs, ls, fontsize=10, loc="center", bbox_to_anchor=(0.58, 0.64), frameon=False)
+    return fig
+
+
+K.themed("robustness", robustness, wide=True, labels="inline",
+         alt="Estimated intrinsic dimension and number of pieces of the neuron cloud as the number of recorded neurons grows, for three circuits")
+
+K.numbers(**{k: (round(v, 4) if isinstance(v, float) else v) for k, v in NUM.items()})
